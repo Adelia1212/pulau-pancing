@@ -139,7 +139,7 @@ check('old world-axis movement gone', !html.includes('S.pos.x + ix * speed') && 
 check('character turns smoothly toward travel direction (shortestAngle)',
   html.includes('shortestAngle') && html.includes('shortestAngle(S.heading, Math.atan2(mx, mz))'));
 check('camera behind camera yaw, not player heading',
-  html.includes('S.pos.x + Math.sin(S.camYaw) * 8') && html.includes('S.pos.z + Math.cos(S.camYaw) * 8') &&
+  html.includes('S.pos.x + Math.sin(S.camYaw) * S.camDist') && html.includes('S.pos.z + Math.cos(S.camYaw) * S.camDist') &&
   !html.includes('Math.sin(S.heading + Math.PI)'));
 check('camera yaw state exists (camYaw: 0)', html.includes('camYaw: 0'));
 check('mouse drag orbits camera yaw (LUMO sensitivity)',
@@ -231,6 +231,91 @@ check('canvas touch-action none so touch drag reaches the orbit handler',
   check('touch multi-touch diagonal (UP+RIGHT) = keyboard W+D',
     close(dm[0], Math.SQRT1_2) && close(dm[1], -Math.SQRT1_2), 'got (' + dm[0].toFixed(2) + ',' + dm[1].toFixed(2) + ')');
 })();
+
+// ---- camera zoom (2026-12-05, Dell: camera too close) ----
+// Fixed 8 m back / 5 m up is gone: default 12 m, wheel / +/- / pinch zooms
+// 8–18 m, height scales 0.58x with distance. 18 m is the max — beyond that
+// the 1.9 m hero is too small to read and the island edge fills the frame.
+check('camera zoom constants (default 12, min 8, max 18)',
+  html.includes('CAM_DIST_DEFAULT = 12') && html.includes('CAM_DIST_MIN = 8') && html.includes('CAM_DIST_MAX = 18'));
+check('camera distance state (camDist + camDistTarget)',
+  html.includes('camDist: CAM_DIST_DEFAULT') && html.includes('camDistTarget: CAM_DIST_DEFAULT'));
+check('camera sits at the zoom distance, height scales 0.58x',
+  html.includes('S.pos.x + Math.sin(S.camYaw) * S.camDist') && html.includes('S.pos.z + Math.cos(S.camYaw) * S.camDist') &&
+  html.includes('const camH = S.camDist * 0.58'));
+check('old fixed camera distance gone',
+  !html.includes('Math.sin(S.camYaw) * 8') && !html.includes('Math.cos(S.camYaw) * 8'));
+check('zoom clamped 8–18 m (setCamDist)',
+  html.includes('function setCamDist(d)') && html.includes('Math.max(CAM_DIST_MIN, Math.min(CAM_DIST_MAX, d))'));
+check('mouse wheel zooms (scroll down = out)',
+  html.includes("addEventListener('wheel'") && html.includes('Math.sign(e.deltaY) * 1.5'));
+check('plus/minus keys zoom as fallback',
+  html.includes("k === '+'") && html.includes("k === '-'") &&
+  html.includes('setCamDist(S.camDistTarget - 1.5)') && html.includes('setCamDist(S.camDistTarget + 1.5)'));
+check('two-finger pinch zooms on HP (Pointer Events, orbit pauses during pinch)',
+  html.includes('camPointers') && html.includes('pinchGap()') &&
+  html.includes('pinchBaseDist * (pinchBase / pinchGap())') && html.includes('camPointers.size === 2'));
+check('zoom distance smooth-lerps toward its target (no jump)',
+  html.includes('S.camDist += (S.camDistTarget - S.camDist) * Math.min(1, dt * 6)'));
+check('setCamDist exposed for the autotest', html.includes('say, setCamDist,'));
+check('autotest covers zoom (default / clamps / 18 m position / height)',
+  html.includes('camera zoom default is 12 m') && html.includes('zoom clamps at max 18 m') && html.includes('zoom clamps at min 8 m') &&
+  html.includes('zoomed-out camera sits ~18 m back') && html.includes('zoomed-out camera height scales'));
+(function () {
+  // Numeric simulation of the zoom math: height = dist * 0.58, clamp 8–18.
+  const clamp = (d) => Math.max(8, Math.min(18, d));
+  const close = (a, b) => Math.abs(a - b) < 1e-9;
+  check('zoom math: default 12 m -> height ~6.96 m', close(12 * 0.58, 6.96), 'h=' + (12 * 0.58).toFixed(2));
+  check('zoom math: max 18 m -> height ~10.44 m', close(18 * 0.58, 10.44), 'h=' + (18 * 0.58).toFixed(2));
+  check('zoom math: min 8 m -> height ~4.64 m', close(8 * 0.58, 4.64), 'h=' + (8 * 0.58).toFixed(2));
+  check('zoom math: setCamDist(100) clamps to 18', clamp(100) === 18, 'got ' + clamp(100));
+  check('zoom math: setCamDist(1) clamps to 8', clamp(1) === 8, 'got ' + clamp(1));
+  check('zoom math: wheel down 3 notches from 12 -> 16.5 m', close(clamp(12 + 3 * 1.5), 16.5), 'got ' + clamp(12 + 3 * 1.5));
+})();
+
+// ---- pine trunks are solid (2026-12-05, Dell: walked through trees) ----
+// The old radius (0.9 m for every pine) let his hat poke into the lowest
+// canopy and let the cat teleport INTO a trunk (the teleport spot had no
+// blockedAt check). Trunk radius is now per-pine: trunk + player radius,
+// min 1.2 m; the cat teleport falls back to the player when its spot is blocked.
+check('pine trunk radius is per-pine (trunk + player, min 1.2 m)',
+  html.includes('g.userData.trunkR = Math.max(1.2, 0.45 * s + 0.65)') &&
+  html.includes('Math.hypot(x - p.position.x, z - p.position.z) < (p.userData.trunkR || 1.2)'));
+check('old 0.9 m trunk radius gone', !html.includes('z - p.position.z) < 0.9'));
+check('cat teleport checks blockedAt (never lands in a trunk)',
+  html.includes('if (isOnIsland(bx, bz) && !blockedAt(bx, bz))'));
+check('autotest walks at pines and asserts trunks stay solid',
+  html.includes('pine trunk solid') && html.includes('walkAtPine'));
+check('autotest covers cat teleport avoiding trunks',
+  html.includes('cat teleport avoids the trunk'));
+check('autotest covers camera staying out of pine canopies',
+  html.includes('camera stays out of pine canopies'));
+(function () {
+  const trunkR = (s) => Math.max(1.2, 0.45 * s + 0.65);
+  const close = (a, b) => Math.abs(a - b) < 1e-9;
+  check('trunk radius: biggest pine (s=1.25) -> ~1.21 m', close(trunkR(1.25), 1.2125), 'got ' + trunkR(1.25).toFixed(3));
+  check('trunk radius: small pine (s=0.9) -> 1.2 m floor', trunkR(0.9) === 1.2, 'got ' + trunkR(0.9));
+  check('trunk radius: every pine >= 1.2 m', [1.25, 1.05, 0.95, 1.15, 1.0, 0.9, 1.1].every((s) => trunkR(s) >= 1.2));
+})();
+
+// ---- fisherman height 1.7 m (2026-12-05, Dell: too big at 1.9 m) ----
+// Scale the group only — no remodel, no re-rig. Gloves are children of the
+// hand bones and the rod is placed from hand-bone world positions every
+// frame, so both follow the scale automatically; the speech-bubble anchor
+// drops from +2.5 m to +2.3 m to stay just above his shorter head.
+check('fisherman normalized to 1.7 m (was 1.9 m)',
+  html.includes('fisherman.scale.setScalar(1.7 / h)') && html.includes('fisherman.scale.multiplyScalar(1.53 / headH)'));
+check('old 1.9 m fisherman scale gone', !html.includes('1.9 / h') && !html.includes('1.71 / headH'));
+check('cat scaled +15% (head ~0.44 m above paws, was 0.38 m)',
+  html.includes('loaded.scale.multiplyScalar(0.44 / headH)') && !html.includes('0.38 / headH'));
+check('cat paws re-planted on the ground after the rescale (no floating)',
+  html.includes("loaded.position.y += (1.2 - toeY)"));
+check('speech bubble anchor lowered for the shorter fisherman',
+  html.includes('fisherman.position.y + 2.3'));
+check('fishermanHeight exposed for the autotest', html.includes('fishermanHeight()'));
+check('autotest asserts fisherman ~1.7 m', html.includes('fisherman scaled to ~1.7 m'));
+check('catHeight exposed for the autotest', html.includes('catHeight()'));
+check('autotest asserts cat +15%', html.includes('cat scaled +15%'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

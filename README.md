@@ -58,8 +58,9 @@ or deploy the folder as-is to GitHub Pages.
 - **WASD / Arrow keys** — walk (hold a key, he keeps walking), **Shift** — run
 - **Space** — cast at the glowing ring on the dock / reel in
 - **Mouse drag** — look around (orbits the camera)
+- **Mouse wheel / + / -** — zoom the camera (8–18 m, default 12 m; height scales with distance)
 - **On HP (Android/iOS):** on-screen D-pad (▲▼◀▶) + 🎣 CAST button, drag on
-  the screen to look around. Touch and keyboard drive the SAME movement and
+  the screen to look around, two-finger pinch to zoom. Touch and keyboard drive the SAME movement and
   camera code (the D-pad writes the same `S.keys` the keyboard writes), so a
   fix on one platform can never break the other — PC + HP is a standing rule
   for all our games.
@@ -96,8 +97,8 @@ From two reference images Dell shared (a sunset fishing scene and a misty
 pine-lake morning). All procedural Three.js, same warm style:
 - **Sky:** sunset gradient with a real pink mid-band (purple top → pink →
   orange horizon), clouds tinted pink at sunset, and a low sun disc that
-  actually sits in frame (camera tilted up slightly: 8 m back, 5 m up,
-  look-at 3.2 m).
+  actually sits in frame (camera tilted up slightly: default 12 m back,
+  ~7 m up, look-at 3.2 m; wheel / + / - zooms 8–18 m, height scales 0.58x).
 - **Sea:** calm mauve/pink-purple water matching the sky (more opaque than
   the first try — at grazing angles the old 0.78 opacity showed the dark
   under-sky through it), gentle waves, 140 twinkling sun sparkles, 11 white
@@ -161,6 +162,28 @@ pine-lake morning). All procedural Three.js, same warm style:
    Mouse drag on the canvas orbits the camera yaw (LUMO's sensitivity).
    test-pulau.js now simulates every key at camYaw 0° and 90° and asserts
    W = camera forward, D = camera right, etc.
+5. **Camera too close (Dell, 2026-12-05):** the fixed 8 m back / 5 m up camera
+   is now a zoom: default **12 m**, min **8 m**, max **18 m** (beyond 18 m the
+   1.7 m hero is too small to read). Height scales with distance (0.58x, so
+   12 m → ~7 m up, 18 m → ~10.5 m up) and the distance smooth-lerps toward
+   its target. Mouse wheel, `+`/`-` keys, or two-finger pinch on HP zoom;
+   the raycast + push-out collision uses the new distance, and the
+   drag-orbit pauses while pinching.
+6. **Pine trunks solid + fisherman 1.7 m (Dell, 2026-12-05):** trunk collision
+   is now per-pine (trunk + player radius, min 1.2 m — the old flat 0.9 m let
+   his hat poke into the lowest canopy and let the cat teleport INTO a trunk;
+   the teleport spot now checks blockedAt too). The camera is verified to stay
+   out of pine canopies at the new zoom distances. The fisherman is scaled to
+   **1.7 m** (was 1.9 m) by scaling the character group only — no remodel /
+   re-rig; gloves (children of hand bones) and the 3D rod (placed from
+   hand-bone world positions) follow automatically, and the speech-bubble
+   anchor drops to +2.3 m. The cat is unchanged.
+7. **Cat +15% bigger (Dell, 2026-12-05):** she looked too small next to the
+   1.7 m fisherman, so her head-bone target is now **~0.44 m above her paws**
+   (was 0.38 m) — the whole cat scales ~15% by the same two-pass loader
+   rescale (group scale only, no remodel / re-rig). Her paws are re-planted
+   on the ground after the rescale, and follow behavior, Bond logic, and
+   animations are untouched.
 
 ## Placeholders (to replace, not blockers)
 - **Coastal land / hut / lanterns** — procedural Three.js geometry (clean,

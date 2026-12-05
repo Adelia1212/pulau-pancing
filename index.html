@@ -151,7 +151,8 @@
   <div id="controls-box">
     <b>WASD / Arrow keys</b> — walk (hold a key, he keeps walking) &nbsp;·&nbsp; <b>Shift</b> — run<br>
     <b>Space</b> — cast / reel in &nbsp;·&nbsp; <b>U</b> — shop &nbsp;·&nbsp; <b>T</b> — skip 1 hour<br>
-    <b>M</b> — mute &nbsp;·&nbsp; <b>Esc / P</b> — pause &nbsp;·&nbsp; Fish at the glowing ring on the dock!
+    <b>M</b> — mute &nbsp;·&nbsp; <b>Esc / P</b> — pause &nbsp;·&nbsp; Fish at the glowing ring on the dock!<br>
+    <b>Mouse wheel / + / -</b> — zoom camera (8–18 m) &nbsp;·&nbsp; <b>Drag</b> — look around &nbsp;·&nbsp; Pinch on HP — zoom
   </div>
   <div id="best-line"></div>
 </div>
@@ -262,6 +263,12 @@ const CFG = {
 /* ================================================================
    State
    ================================================================ */
+// Camera zoom: distance from the player. Default 12 m (farther than the old
+// fixed 8 m — Dell: the camera was too close). Min 8 m, max 18 m: beyond
+// 18 m the 1.7 m hero is too small to read and the island edge fills the
+// frame. Wheel / +/- keys / two-finger pinch zoom; the distance smooth-lerps
+// toward its target so zoom never jumps.
+const CAM_DIST_DEFAULT = 12, CAM_DIST_MIN = 8, CAM_DIST_MAX = 18;
 const S = {
   started: false, paused: false, muted: false,
   coins: 0, fishCaught: 0, bestCatch: null,
@@ -275,6 +282,7 @@ const S = {
   legendaryCaught: false, legendarySpawned: false,
   keys: {}, pos: new THREE.Vector3(0, 1.2, 6), heading: 0,
   camYaw: 0, // independent camera yaw (LUMO) — movement + camera are relative to this, never to the player's facing
+  camDist: CAM_DIST_DEFAULT, camDistTarget: CAM_DIST_DEFAULT, // camera zoom (m) + the smoothed target it lerps toward
   moving: false, running: false,
   errors: []
 };
@@ -523,6 +531,10 @@ function pineTree(x, z, s) {
     c.position.y = py * s; c.castShadow = true; g.add(c);
   });
   g.position.set(x, 1.1, z); island.add(g); pines.push(g);
+  // solid trunk: trunk radius + player radius, min 1.2 m. The old flat 0.9 m
+  // let his hat poke into the lowest canopy cone and read as walking
+  // THROUGH the tree (Dell, 2026-12-05) — he must never reach the trunk.
+  g.userData.trunkR = Math.max(1.2, 0.45 * s + 0.65);
 }
 pineTree(-16, -12, 1.25); pineTree(15, -15, 1.05); pineTree(-19, 6, 0.95); pineTree(12, 14, 1.15);
 pineTree(-8, 20, 1.0); pineTree(20, 2, 0.9); pineTree(-13, -20, 1.1);
@@ -671,7 +683,8 @@ SPOTS.forEach((sp) => {
 });
 
 /* ---- Camera collision: colliders for the hut + pine canopies ----
-   The camera sits 8 m behind the independent camera yaw (LUMO); without this it swings
+   The camera sits at the zoom distance (default 12 m) behind the
+   independent camera yaw (LUMO); without this it swings
    straight through the hut roof and the pine canopies (the fisherman
    vanished from view twice in the live play-test). Two layers:
    (1) a raycast from the fisherman to the desired camera spot pulls the
@@ -742,8 +755,10 @@ scene.add(catGroup);
     });
     // Scale: same two-pass trap as the fisherman — Box3.setFromObject
     // ignores bone transforms on a SkinnedMesh. Pass 1 rough scale from
-    // the mesh bounds, pass 2 rescale so the head bone lands ~0.38 m
-    // above the paws (a cat's head next to a 1.9 m fisherman).
+    // the mesh bounds, pass 2 rescale so the head bone lands ~0.44 m
+    // above the paws (was 0.38 m — Dell, 2026-12-05: she looked too small
+    // next to the fisherman, so +15%). Paws are re-planted on the ground
+    // after the rescale, so she never floats.
     const box = new THREE.Box3().setFromObject(loaded);
     const h = box.max.y - box.min.y;
     if (h > 0) loaded.scale.setScalar(1 / h);
@@ -756,7 +771,7 @@ scene.add(catGroup);
       let toeY = Infinity;
       catToeBones.forEach((t) => { t.getWorldPosition(tp); if (tp.y < toeY) toeY = tp.y; });
       const headH = hp.y - toeY;
-      if (headH > 0.1) loaded.scale.multiplyScalar(0.38 / headH);
+      if (headH > 0.1) loaded.scale.multiplyScalar(0.44 / headH);
       loaded.updateMatrixWorld(true);
       // plant the paws on the ground (y = 1.2, same ground as the fisherman)
       // NOTE: toeY must be reset — the rescale above moved every bone, so
@@ -1032,14 +1047,19 @@ loader.load('./Meshy_AI_model_20261205_animate.glb', (gltf) => {
     if (o.isMesh) { o.castShadow = true; }
     if (o.name === 'mixamorigHead' || (o.isBone && /Head$/.test(o.name))) { headBone = o; headBone.userData.baseX = o.rotation.x; }
   });
-  // Normalize height to 1.9 m — TWO passes. Pass 1: rough scale from the
+  // Normalize height to 1.7 m (Dell, 2026-12-05: 1.9 m was too big on
+  // screen) — TWO passes. Pass 1: rough scale from the
   // mesh bounds. Pass 2 (the real one): Box3.setFromObject IGNORES bone
   // transforms on a SkinnedMesh, so it measured only 0.54 units and the
   // first scale left the rig ~5 m tall. The skeleton is the truth: rescale
-  // so the head bone lands at ~1.71 m above the feet (≈90% of 1.9 m).
+  // so the head bone lands at ~1.53 m above the feet (≈90% of 1.7 m).
+  // Scale the group only — no remodel, no re-rig. The feet stay on the
+  // ground (group origin is at the feet), gloves are children of the hand
+  // bones and the rod is placed from hand-bone world positions, so both
+  // follow the scale automatically. The cat is NOT rescaled.
   const box = new THREE.Box3().setFromObject(fisherman);
   const h = box.max.y - box.min.y;
-  fisherman.scale.setScalar(1.9 / h);
+  fisherman.scale.setScalar(1.7 / h);
   fisherman.position.copy(S.pos);
   scene.add(fisherman);
   fisherman.updateMatrixWorld(true);
@@ -1047,7 +1067,7 @@ loader.load('./Meshy_AI_model_20261205_animate.glb', (gltf) => {
     const hp = new THREE.Vector3();
     headBone.getWorldPosition(hp);
     const headH = hp.y - fisherman.position.y;
-    if (headH > 0.5) fisherman.scale.multiplyScalar(1.71 / headH);
+    if (headH > 0.5) fisherman.scale.multiplyScalar(1.53 / headH);
     fisherman.updateMatrixWorld(true);
   }
   mixer = new THREE.AnimationMixer(fisherman);
@@ -1184,10 +1204,11 @@ function isOnIsland(x, z) {
 }
 // solid obstacles: the hut walls and the pine trunks — the player (and the
 // cat) can't walk through the house, which is also what pushed the camera
-// inside the roof in the live play-test
+// inside the roof in the live play-test. Trunk radius is per-pine (trunk +
+// player radius, min 1.2 m) so he can never slip between or through a trunk.
 function blockedAt(x, z) {
   if (Math.abs(x + 8) < 3.4 && Math.abs(z + 16) < 3.2) return true;
-  for (const p of pines) { if (Math.hypot(x - p.position.x, z - p.position.z) < 0.9) return true; }
+  for (const p of pines) { if (Math.hypot(x - p.position.x, z - p.position.z) < (p.userData.trunkR || 1.2)) return true; }
   return false;
 }
 function shortestAngle(a, b) { // smallest signed step from a to b, in [-PI, PI]
@@ -1237,13 +1258,16 @@ function updateMovement(dt) {
     fisherman.rotation.z = Math.sin(t * 1.4) * 0.015;
     fisherman.position.y = S.pos.y + Math.sin(t * 1.8) * 0.02;
   }
-  // camera sits behind the CAMERA yaw (LUMO), 8 m back, 5 m up — framed for
-  // a 1.9 m hero, tilted up a touch so the low sunset sun stays in frame.
-  // It no longer swings around every time the fisherman turns, and there is
-  // NO auto-orbit: it only moves when the player moves or drags to look.
+  // camera sits behind the CAMERA yaw (LUMO), at the zoom distance — default
+  // 12 m back, height scales with distance (0.58x) so the framing stays the
+  // same at any zoom (12 m -> ~7 m up, 18 m -> ~10.5 m up). It no longer
+  // swings around every time the fisherman turns, and there is NO auto-orbit:
+  // it only moves when the player moves, drags to look, or zooms.
+  S.camDist += (S.camDistTarget - S.camDist) * Math.min(1, dt * 6);
+  const camH = S.camDist * 0.58;
   const camPos = new THREE.Vector3(
-    S.pos.x + Math.sin(S.camYaw) * 8, 5,
-    S.pos.z + Math.cos(S.camYaw) * 8);
+    S.pos.x + Math.sin(S.camYaw) * S.camDist, camH,
+    S.pos.z + Math.cos(S.camYaw) * S.camDist);
   camTarget.lerp(new THREE.Vector3(S.pos.x, 3.2, S.pos.z), 1 - Math.pow(0.001, dt));
   // camera collision: if the hut or a pine canopy blocks the line from the
   // fisherman to the camera, pull the camera in front of the obstacle
@@ -1362,7 +1386,7 @@ function updateSpeech() {
     else anchor = catGroup.position.clone().setY(catGroup.position.y + 1.0);
   }
   else if (headBone) { anchor = new THREE.Vector3(); headBone.getWorldPosition(anchor); anchor.y += 0.55; }
-  else if (fisherman) anchor = fisherman.position.clone().setY(fisherman.position.y + 2.5);
+  else if (fisherman) anchor = fisherman.position.clone().setY(fisherman.position.y + 2.3); // just above his head (1.7 m tall now)
   if (!anchor) return;
   const v = anchor.clone().project(camera);
   if (v.z > 1) { bubble.style.opacity = '0'; return; }
@@ -1655,24 +1679,61 @@ window.addEventListener('keydown', (e) => {
   if (k === 'm') toggleMute();
   if (k === 'escape' || k === 'p') togglePause();
   if (k === 't') { S.time = (S.time + 1 / 24) % 1; toast('Time skipped +1 hour — now ' + clockText()); }
+  if (k === '+' || k === '=') setCamDist(S.camDistTarget - 1.5); // zoom in
+  if (k === '-') setCamDist(S.camDistTarget + 1.5); // zoom out
 });
 window.addEventListener('keyup', (e) => { S.keys[e.key.toLowerCase()] = false; });
+// Camera zoom — wheel / +/- keys / two-finger pinch. Clamped 8–18 m; the
+// distance itself smooth-lerps toward the target in updateMovement, so a
+// zoom never jumps.
+function setCamDist(d) {
+  S.camDistTarget = Math.max(CAM_DIST_MIN, Math.min(CAM_DIST_MAX, d));
+}
 // Camera orbit — drag on the canvas to look around (LUMO: right-mouse drag;
 // here any button works, since the canvas has no other pointer use). The
 // drag orbits the independent camera yaw only: it never moves the player,
 // never auto-drifts, and the HUD buttons are separate DOM elements so a
 // drag starting on one never reaches the canvas.
 let camDragging = false, lastPX = 0;
-renderer.domElement.addEventListener('pointerdown', (e) => { camDragging = true; lastPX = e.clientX; try { renderer.domElement.setPointerCapture(e.pointerId); } catch (err) {} });
+const camPointers = new Map(); // active pointers on the canvas (for pinch zoom)
+let pinchBase = 0, pinchBaseDist = 0; // finger gap + camDistTarget when the pinch started
+function pinchGap() {
+  const pts = [...camPointers.values()];
+  return pts.length >= 2 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0;
+}
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  camPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (camPointers.size === 2) { // second finger: start a pinch, stop orbiting
+    pinchBase = pinchGap(); pinchBaseDist = S.camDistTarget; camDragging = false;
+  } else {
+    camDragging = true; lastPX = e.clientX;
+  }
+  try { renderer.domElement.setPointerCapture(e.pointerId); } catch (err) {}
+});
 renderer.domElement.addEventListener('pointermove', (e) => {
+  if (camPointers.has(e.pointerId)) camPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (camPointers.size >= 2 && pinchBase > 0) { // pinch: fingers apart = zoom in, together = zoom out
+    setCamDist(pinchBaseDist * (pinchBase / pinchGap()));
+    return;
+  }
   if (!camDragging) return;
   S.camYaw -= (e.clientX - lastPX) * 0.0022; // LUMO's drag sensitivity
   lastPX = e.clientX;
 });
-const endCamDrag = () => { camDragging = false; };
+const endCamDrag = (e) => {
+  if (e && e.pointerId !== undefined) camPointers.delete(e.pointerId);
+  if (camPointers.size < 2) pinchBase = 0;
+  if (camPointers.size === 1) { // back to one finger: resume orbiting from its position
+    lastPX = [...camPointers.values()][0].x; camDragging = true;
+  } else if (camPointers.size === 0) { camDragging = false; }
+};
 renderer.domElement.addEventListener('pointerup', endCamDrag);
 renderer.domElement.addEventListener('pointercancel', endCamDrag);
 renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+renderer.domElement.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  setCamDist(S.camDistTarget + Math.sign(e.deltaY) * 1.5); // scroll down = zoom out, up = zoom in
+}, { passive: false });
 function onAction() {
   if (!S.started || S.paused) return;
   if ($('shop').classList.contains('hidden') === false) return;
@@ -1800,7 +1861,7 @@ function animate() {
         // top speed (4 m/s) was slower than his walk (6.5 m/s), so she
         // could never catch up and was left far behind.
         const bx = S.pos.x - Math.sin(S.heading) * 2, bz = S.pos.z - Math.cos(S.heading) * 2;
-        if (isOnIsland(bx, bz)) { catGroup.position.x = bx; catGroup.position.z = bz; }
+        if (isOnIsland(bx, bz) && !blockedAt(bx, bz)) { catGroup.position.x = bx; catGroup.position.z = bz; }
         else { catGroup.position.x = S.pos.x; catGroup.position.z = S.pos.z; }
         catGroup.rotation.y = S.heading;
         playCatAnim('idle');
@@ -1932,7 +1993,7 @@ animate();
 /* ================================================================
    Self-test (?autotest=1): drives the real game loop headlessly
    ================================================================ */
-window.__PULAU__ = { S, CFG, say, get fisherman() { return fisherman; }, get headBone() { return headBone; }, get glbLoaded() { return glbLoaded; }, get glbError() { return glbError; }, get anims() { return Object.keys(anims); }, get catGroup() { return catGroup; }, get catHeadBone() { return catHeadBone; }, get catLoaded() { return catLoaded; }, get catError() { return catError; }, get catAnims() { return Object.keys(catAnims); }, get catMode() { return catMode; }, get camera() { return camera; }, get camTarget() { return camTarget; },
+window.__PULAU__ = { S, CFG, say, setCamDist, get fisherman() { return fisherman; }, get headBone() { return headBone; }, get glbLoaded() { return glbLoaded; }, get glbError() { return glbError; }, get anims() { return Object.keys(anims); }, get catGroup() { return catGroup; }, get catHeadBone() { return catHeadBone; }, get catLoaded() { return catLoaded; }, get catError() { return catError; }, get catAnims() { return Object.keys(catAnims); }, get catMode() { return catMode; }, get camera() { return camera; }, get camTarget() { return camTarget; },
   get poseBlend() { return poseBlend; }, get rodVisible() { return rodGroup.visible; },
   // left upper-arm world direction (shoulder -> elbow): y < -0.7 means the
   // arm hangs down (idle pose working); y ~ 0 means T-pose
@@ -1944,6 +2005,24 @@ window.__PULAU__ = { S, CFG, say, get fisherman() { return fisherman; }, get hea
     const pa = new THREE.Vector3(), pf = new THREE.Vector3();
     a.getWorldPosition(pa); f.getWorldPosition(pf);
     return pf.sub(pa).normalize().toArray();
+  },
+  // head-bone height above the feet (the skeleton is the truth — Box3 on a
+  // SkinnedMesh ignores bone transforms): ~1.53 m after the 1.7 m rescale
+  fishermanHeight() {
+    if (!fisherman || !headBone) return null;
+    const hp = new THREE.Vector3();
+    headBone.getWorldPosition(hp);
+    return hp.y - fisherman.position.y;
+  },
+  // cat head height above her lowest toe (same measure the loader uses to
+  // size her): ~0.44 m after the +15% rescale (was 0.38 m)
+  catHeight() {
+    if (!catLoaded || !catHeadBone || !catToeBones.length) return null;
+    const hp = new THREE.Vector3(), tp = new THREE.Vector3();
+    catHeadBone.getWorldPosition(hp);
+    let toeY = Infinity;
+    catToeBones.forEach((t) => { t.getWorldPosition(tp); if (tp.y < toeY) toeY = tp.y; });
+    return hp.y - toeY;
   },
   get seaweedCount() { return seaweeds.length; }, get foamCount() { return foamPatches.length; },
   get lighthouse() { return lighthouse; }, get sparkleCount() { return sparkleGeo.attributes.position.count; },
@@ -2072,7 +2151,7 @@ async function autotest() {
     ok('clock + phase agree (21:36 = NIGHT)', S.phase === '🌙 NIGHT' && $('clock-line').textContent.indexOf('21:3') === 0, S.phase + ' / ' + $('clock-line').textContent);
     // camera must not end up inside the hut: fisherman west of the hut,
     // camera yaw turned so the camera's rest spot lands INSIDE the hut box
-    // (camYaw = PI/2 puts it 8 m east of him, at x=-6, inside the hut).
+    // (camYaw = PI/2 puts it 12 m east of him, at x=-2, inside the hut).
     // Snap the camera + look-at target to the pulled-in spot first (the
     // headless frame rate is ~0.5 fps, so a cross-map lerp would not
     // converge in the wait) — the collision code must then KEEP it on the
@@ -2085,6 +2164,80 @@ async function autotest() {
     const cp = window.__PULAU__.camera.position;
     const inHut = cp.x > -11.4 && cp.x < -4.6 && cp.y > 0.5 && cp.y < 8.5 && cp.z > -18.8 && cp.z < -13.2;
     ok('camera stays out of the hut', !inHut && cp.x < -4.6, 'cam=(' + cp.x.toFixed(1) + ',' + cp.y.toFixed(1) + ',' + cp.z.toFixed(1) + ')');
+    // camera zoom: default 12 m, wheel/keys clamp at 8–18 m, height scales 0.58x.
+    // The ray from spawn (0,3.2,6) to the 18 m rest spot (0,10.4,24) is clear
+    // of hut/pines, so the zoomed-out camera must actually sit ~18 m back.
+    ok('camera zoom default is 12 m', S.camDist === 12 && S.camDistTarget === 12, 'camDist=' + S.camDist + ' target=' + S.camDistTarget);
+    window.__PULAU__.setCamDist(100);
+    ok('zoom clamps at max 18 m', S.camDistTarget === 18, 'target=' + S.camDistTarget);
+    window.__PULAU__.setCamDist(1);
+    ok('zoom clamps at min 8 m', S.camDistTarget === 8, 'target=' + S.camDistTarget);
+    S.camDist = 18; S.camDistTarget = 18;
+    S.pos.set(0, 1.2, 6); if (fisherman) fisherman.position.copy(S.pos);
+    S.camYaw = 0;
+    window.__PULAU__.camera.position.set(0, 18 * 0.58, 6 + 18);
+    window.__PULAU__.camTarget.set(0, 3.2, 6);
+    await sleep(5000);
+    const zp = window.__PULAU__.camera.position;
+    const zd = Math.hypot(zp.x - S.pos.x, zp.z - S.pos.z);
+    ok('zoomed-out camera sits ~18 m back', Math.abs(zd - 18) < 2, 'dist=' + zd.toFixed(1));
+    ok('zoomed-out camera height scales (~10.4 m)', Math.abs(zp.y - 18 * 0.58) < 2, 'y=' + zp.y.toFixed(1));
+    window.__PULAU__.setCamDist(12); S.camDist = 12; // restore the default
+    // fisherman is 1.7 m now (Dell: too big at 1.9 m) — head bone ~1.53 m
+    const fh = window.__PULAU__.fishermanHeight();
+    ok('fisherman scaled to ~1.7 m (head ~1.53 m)', fh !== null && fh > 1.45 && fh < 1.65, 'headH=' + (fh === null ? 'null' : fh.toFixed(2)));
+    // cat is +15% bigger (Dell: too small next to the 1.7 m fisherman) —
+    // head bone ~0.44 m above her paws (was 0.38 m)
+    const ch = window.__PULAU__.catHeight();
+    ok('cat scaled +15% (head ~0.44 m above paws)', ch !== null && ch > 0.40 && ch < 0.48, 'headH=' + (ch === null ? 'null' : ch.toFixed(2)));
+    // pine trunks are solid: walk straight at two different pines (walk +
+    // run speed, head-on + diagonal) — he must reach the trunk but never
+    // enter its radius (trunk + player radius, min 1.2 m)
+    async function walkAtPine(px, pz, fromX, fromZ, run, label) {
+      S.pos.set(fromX, 1.2, fromZ); if (fisherman) fisherman.position.copy(S.pos);
+      S.camYaw = Math.atan2(-(px - fromX), -(pz - fromZ));
+      S.keys['arrowup'] = true; if (run) S.keys['shift'] = true;
+      let minD = Infinity;
+      for (let i = 0; i < 14; i++) {
+        await sleep(500);
+        minD = Math.min(minD, Math.hypot(S.pos.x - px, S.pos.z - pz));
+      }
+      S.keys['arrowup'] = false; S.keys['shift'] = false;
+      const endD = Math.hypot(S.pos.x - px, S.pos.z - pz);
+      ok('pine trunk solid (' + label + ')', minD >= 1.2 && minD < 2.0, 'minD=' + minD.toFixed(2) + ' endD=' + endD.toFixed(2));
+    }
+    await walkAtPine(12, 14, 12, 20, false, 'pine (12,14) head-on, walk');
+    await walkAtPine(-8, 20, -8, 14, false, 'pine (-8,20) head-on, walk');
+    await walkAtPine(12, 14, 15, 18, true, 'pine (12,14) diagonal, run');
+    // cat teleport never lands her inside a trunk: stand the fisherman so
+    // the 2 m-behind spot IS the pine (-8,20), then strand the cat far away
+    S.pos.set(-8, 1.2, 22); if (fisherman) fisherman.position.copy(S.pos);
+    S.heading = 0; if (fisherman) fisherman.rotation.y = 0;
+    window.__PULAU__.catGroup.position.set(20, 1.2, -20);
+    await sleep(4000);
+    const cdx = window.__PULAU__.catGroup.position.x, cdz = window.__PULAU__.catGroup.position.z;
+    const catPineD = Math.hypot(cdx - (-8), cdz - 20);
+    const catPlayerD = Math.hypot(cdx - S.pos.x, cdz - S.pos.z);
+    ok('cat teleport avoids the trunk (falls back to the player)', catPineD >= 1.2 && catPlayerD < 3, 'catPineD=' + catPineD.toFixed(2) + ' catPlayerD=' + catPlayerD.toFixed(2));
+    // camera never sits inside a pine canopy, even at default zoom with a
+    // tree between the player and the camera (Dell: canopy filled the screen)
+    S.pos.set(-8, 1.2, 17.5); if (fisherman) fisherman.position.copy(S.pos);
+    S.camYaw = 0; S.camDist = 12; S.camDistTarget = 12;
+    window.__PULAU__.camera.position.set(-8, 12 * 0.58, 17.5 + 12);
+    window.__PULAU__.camTarget.set(-8, 3.2, 17.5);
+    await sleep(5000);
+    const cc = window.__PULAU__.camera.position;
+    const camPlayerD = Math.hypot(cc.x - S.pos.x, cc.z - S.pos.z);
+    const inCanopy = [[-16, -12], [15, -15], [-19, 6], [12, 14], [-8, 20], [20, 2], [-13, -20]]
+      .some(([px, pz]) => Math.hypot(cc.x - px, cc.z - pz) < 3.1 && cc.y > 1 && cc.y < 13);
+    ok('camera stays out of pine canopies', !inCanopy && camPlayerD >= 3, 'cam=(' + cc.x.toFixed(1) + ',' + cc.y.toFixed(1) + ',' + cc.z.toFixed(1) + ') dist=' + camPlayerD.toFixed(1));
+    // restore the opening view for the final screenshot (smaller fisherman
+    // at default zoom — he must no longer dominate the frame)
+    S.pos.set(0, 1.2, 6); if (fisherman) fisherman.position.copy(S.pos);
+    S.camYaw = 0; S.camDist = 12; S.camDistTarget = 12;
+    window.__PULAU__.camera.position.set(0, 12 * 0.58, 6 + 12);
+    window.__PULAU__.camTarget.set(0, 3.2, 6);
+    await sleep(2000);
     ok('no page errors', S.errors.length === 0, S.errors.join('; '));
   } catch (e) { log.push('FAIL exception — ' + (e && e.message)); }
   window.__PULAU_TEST__ = log;
