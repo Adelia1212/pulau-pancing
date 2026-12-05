@@ -1204,15 +1204,16 @@ loader.load('./Meshy_AI_model_20261205_animate.glb', (gltf) => {
   fisherman = gltf.scene;
   fisherman.traverse((o) => {
     if (o.isMesh) { o.castShadow = true; }
-    // Head + neck are bowed FORWARD in the Meshy GLB's own bind pose
-    // (verified 2026-12-05 from the file: head quat x=0.122 -> ~0.245 rad
-    // ~14 deg, neck quat x=0.076 -> ~0.152 rad ~9 deg) — that is why Boy
-    // always looked like he was bowing. Dell wants him FULLY upright
-    // ("tegak"), so both base rotations are set to exactly 0 here — no
-    // leftover tilt at all. The existing nod/reset code (which uses baseX)
-    // then centres on a straight head and neck.
-    if (o.name === 'mixamorigHead' || (o.isBone && /Head$/.test(o.name))) { headBone = o; headBone.userData.baseX = 0; }
-    if (o.isBone && /Neck$/.test(o.name)) { neckBone = o; neckBone.userData.baseX = 0; }
+    // Head + neck: the Meshy GLB's bind pose IS the face-forward neutral
+    // (head quat x=0.122 -> ~0.245 rad, neck quat x=0.076 -> ~0.152 rad).
+    // CORRECTION 2026-12-05: zeroing these to 0 was WRONG — it tilted the
+    // face UP ~23 deg toward the sky (Dell's screenshot 15:21 proves it:
+    // no more forward nod, but back + head lean back at the sky). The bind
+    // rotations are not a defect; they are what makes the face look
+    // forward. So baseX = the bind rotation itself, captured here. The
+    // talking nod stays REMOVED (see below) — head pinned at bind, still.
+    if (o.name === 'mixamorigHead' || (o.isBone && /Head$/.test(o.name))) { headBone = o; headBone.userData.baseX = o.rotation.x; }
+    if (o.isBone && /Neck$/.test(o.name)) { neckBone = o; neckBone.userData.baseX = o.rotation.x; }
   });
   // Normalize height to 1.7 m (Dell, 2026-12-05: 1.9 m was too big on
   // screen) — TWO passes. Pass 1: rough scale from the
@@ -2097,11 +2098,12 @@ function animate() {
     }
     if (catMixer) catMixer.update(dt);
     updateSpeech();
-    // head + neck pinned at their upright base in every state (the old
-    // talking nod was removed 2026-12-05 — Dell reported nodding 3x)
+    // head + neck pinned at their BIND base in every state (bind = face
+    // forward; zeroing it tilted the face up at the sky — Dell 2026-12-05.
+    // The old talking nod was removed — Dell reported nodding 3x)
     if (headBone) headBone.rotation.x = headBone.userData.baseX;
-    // neck likewise held at its straightened base (see the bind-pose note
-    // at load) so the forward bow never comes back from a clip
+    // neck likewise held at its bind base (see the bind-pose note at load)
+    // so the face stays forward and never bows from a clip
     if (neckBone) neckBone.rotation.x = neckBone.userData.baseX;
     // idle chatter: fisherman (and sometimes the cat) talk if nothing happens
     if (S.fishState === 'idle' && !saying && performance.now() - lastIdleSay > 25000) {
