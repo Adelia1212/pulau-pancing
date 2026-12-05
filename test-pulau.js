@@ -1,4 +1,4 @@
-// Headless logic test for BOY & ANNISA — FISHING SURVIVAL.
+// Headless logic test for FISHING SURVIVAL.
 // Reads the REAL CFG out of index.html and validates game balance.
 // Run:  node test-pulau.js   (exit 0 = all pass)
 const fs = require('fs');
@@ -64,7 +64,7 @@ check('GLB filename referenced', html.includes('Meshy_AI_model_20261205_animate.
 check('GLTFLoader imported', html.includes("GLTFLoader"));
 check('AnimationMixer used', html.includes('AnimationMixer'));
 check('all 3 anim names used', ['Walking', 'Running', 'Fishing_Cast'].every((a) => html.includes("'" + a + "'")));
-check('title screen shows BOY & ANNISA — FISHING SURVIVAL', html.includes('BOY &amp; ANNISA — FISHING SURVIVAL'));
+check('title screen h1 is FISHING SURVIVAL (Boy & Annisa are characters, not the title)', html.includes('<h1>FISHING SURVIVAL</h1>') && !html.includes('<h1>BOY'));
 check('old name PULAU PANCING gone from the page', !/PULAU PANCING/i.test(html));
 check('HUD coins + fish count', html.includes('id="coins"') && html.includes('id="fish-count"'));
 check('timing bar present', html.includes('id="timing-bar"'));
@@ -92,7 +92,7 @@ check('island grounded: sand beach ring at waterline', html.includes('sandRing')
 check('island grounded: rock base into the sea', html.includes('seaBase') && html.includes('seaBase.position.y = -10.5'));
 check('distant islets sit in the sea, not floating', html.includes('Distant sea islets') && !html.includes('Distant mini floating islands'));
 check('dock posts reach into the water', html.includes('post.position.set(x, -0.5, z)'));
-check('title says BOY & ANNISA — FISHING SURVIVAL (land game, not an island)', html.includes('BOY &amp; ANNISA — FISHING SURVIVAL'));
+check('title says FISHING SURVIVAL (land game, not an island)', html.includes('<title>FISHING SURVIVAL</title>'));
 check('cat follow/sit behavior', html.includes('playCatAnim') && html.includes("playCatAnim('sit')") && html.includes("playCatAnim('walk')"));
 check('autotest hook present', html.includes('autotest'));
 check('speech bubble DOM present', html.includes('id="speech-bubble"') && html.includes('id="speech-text"'));
@@ -104,7 +104,7 @@ check('mouth cue in bubble', html.includes('speech-mouth') && html.includes('mou
 // Dell's live title screen still showed "pulau terapung" because the old
 // build only changed the <title> tag. Every visible string must say
 // coastal land now; "terapung" must not appear anywhere at all.
-check('title tag is BOY & ANNISA — FISHING SURVIVAL, not Tropical Island', html.includes('<title>BOY &amp; ANNISA — FISHING SURVIVAL</title>') && !html.includes('Tropical Island'));
+check('title tag is FISHING SURVIVAL, not Tropical Island', html.includes('<title>FISHING SURVIVAL</title>') && !html.includes('Tropical Island'));
 check('subtitle is coastal land wording (daratan pesisir)', html.includes('Memancing santai di daratan pesisir'));
 check('no "tropical island" in visible text', !/tropical island/i.test(html));
 check('description does not say "the island is yours"', !html.includes('the island is yours'));

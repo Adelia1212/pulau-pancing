@@ -1,4 +1,4 @@
-# BOY & ANNISA — FISHING SURVIVAL
+# FISHING SURVIVAL
 
 Z-Axis Awards 2026 Gaming entry (in progress — not submitted yet).
 
@@ -18,11 +18,13 @@ of the water, and the dock posts reach down into the water. Nothing hangs in
 the air underneath — no floating underside, no void below.
 **Text sweep (2026-12-05):** all visible text says coastal land now — the
 title screen subtitle is "Memancing santai di daratan pesisir — bersama
-kucing putihmu", the page title is "BOY & ANNISA — FISHING SURVIVAL", and the old
+kucing putihmu", the page title is "FISHING SURVIVAL", and the old
 floating-island wording is gone from every visible string (a grep for it
 returns zero hits; test-pulau.js checks it). The game was renamed 2026-12-05
-from "PULAU PANCING" to "BOY & ANNISA — FISHING SURVIVAL" (Dell's decision);
-the GitHub repo stays `Adelia1212/pulau-pancing` and the Pages URL is unchanged.
+from "PULAU PANCING" to "BOY & ANNISA — FISHING SURVIVAL", then corrected
+the same day to just "FISHING SURVIVAL" (Dell's decision — Boy & Annisa are
+the characters in the game, not the title); the GitHub repo stays
+`Adelia1212/pulau-pancing` and the Pages URL is unchanged.
 
 ## Files
 - `index.html` — the whole game (Three.js r160, local files only, no CDN)
