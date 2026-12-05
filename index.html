@@ -88,18 +88,27 @@
     animation:promptPulse 1s infinite alternate; white-space:nowrap; }
   @keyframes promptPulse { from { transform:translateX(-50%) scale(1); } to { transform:translateX(-50%) scale(1.06); } }
 
-  /* ---------- Timing bar (fishing) ---------- */
-  #timing-wrap { position:absolute; left:50%; bottom:170px; transform:translateX(-50%);
-    width:min(460px,88vw); text-align:center; }
-  #timing-label { font-size:19px; font-weight:900; letter-spacing:2px; color:#fff;
-    text-shadow:0 2px 8px #000; margin-bottom:6px; }
-  #timing-bar { position:relative; height:26px; background:rgba(0,0,0,.65);
+  /* ---------- Reel bar (fishing, Stardew style) ---------- */
+  /* Vertical bar: the fish icon swims up/down inside it on its own, the
+     player moves the green zone by holding Space / CAST (hold = rise,
+     release = fall). A slim progress column on the right fills while the
+     fish is inside the green zone. */
+  #reel-wrap { position:absolute; left:50%; bottom:120px; transform:translateX(-50%);
+    text-align:center; }
+  #reel-label { font-size:19px; font-weight:900; letter-spacing:2px; color:#fff;
+    text-shadow:0 2px 8px #000; margin-bottom:8px; }
+  #reel-row { display:flex; gap:10px; align-items:stretch; justify-content:center; }
+  #reel-track { position:relative; width:64px; height:260px; background:rgba(0,0,0,.65);
     border:3px solid rgba(255,255,255,.5); border-radius:14px; overflow:hidden; }
-  #timing-green { position:absolute; top:0; bottom:0; background:linear-gradient(90deg,#37d67a,#a5f2b8);
+  #reel-zone { position:absolute; left:0; right:0; background:linear-gradient(180deg,#37d67a,#a5f2b8);
     box-shadow:0 0 14px rgba(80,255,150,.8); }
-  #timing-marker { position:absolute; top:-3px; bottom:-3px; width:6px; background:#fff;
-    box-shadow:0 0 10px #fff; border-radius:3px; }
-  #timing-sub { margin-top:6px; font-size:13px; font-weight:700; text-shadow:0 1px 3px #000; }
+  #reel-fish { position:absolute; left:50%; transform:translate(-50%,50%); font-size:28px;
+    line-height:1; text-shadow:0 0 8px rgba(0,0,0,.8); pointer-events:none; }
+  #reel-progress { position:relative; width:14px; background:rgba(0,0,0,.5);
+    border:2px solid rgba(255,255,255,.4); border-radius:8px; overflow:hidden; }
+  #reel-progress-fill { position:absolute; left:0; right:0; bottom:0; height:30%;
+    background:linear-gradient(180deg,#ffd94a,#ffb347); }
+  #reel-sub { margin-top:8px; font-size:13px; font-weight:700; text-shadow:0 1px 3px #000; }
 
   /* ---------- Overlays: shop / pause / legendary ---------- */
   .overlay { position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center;
@@ -178,10 +187,13 @@
     <div id="speech-name">🎣 Pak Tua Pancing <span id="speech-mouth"></span></div>
     <div id="speech-text"></div>
   </div>
-  <div id="timing-wrap" class="hidden">
-    <div id="timing-label">❗ FISH BITING — REEL NOW!</div>
-    <div id="timing-bar"><div id="timing-green"></div><div id="timing-marker"></div></div>
-    <div id="timing-sub">Press SPACE when the white marker is in the green zone!</div>
+  <div id="reel-wrap" class="hidden">
+    <div id="reel-label">❗ FISH BITING — HOLD SPACE!</div>
+    <div id="reel-row">
+      <div id="reel-track"><div id="reel-zone"></div><div id="reel-fish">🐟</div></div>
+      <div id="reel-progress"><div id="reel-progress-fill"></div></div>
+    </div>
+    <div id="reel-sub">Hold SPACE to reel up — keep the fish in the green zone!</div>
   </div>
   <div id="hint">Walk to the glowing ring on the dock, then press SPACE to cast</div>
   <div id="cast-prompt" class="hidden">🎣 Press SPACE to cast!</div>
@@ -239,22 +251,42 @@ const CFG = {
   startTime: 0.66,
   biteMinSec: 2,
   biteMaxSec: 6,
-  biteWindowSec: 3.2,
-  markerSpeed: 1.5,
+  // Stardew-style reel (2026-12-05, Dell picked the Stardew bar): a
+  // vertical bar, the fish icon swims up/down on its own, the player
+  // moves the green zone by HOLDING Space / the CAST button (hold = rise,
+  // release = fall). Progress fills while the fish is inside the green
+  // zone, drains while it is outside. Catch at full, escape at empty.
+  reelTimeoutSec: 20,     // whole reel fight must end within this long
+  reelFillRate: 0.4,      // progress/sec while the fish is in the zone
+  reelDrainRate: 0.25,    // progress/sec while it is outside
+  reelStartProgress: 0.3, // the fight starts 30% in, so one slip is not instant loss
+  zoneRise: 0.9,          // green zone speed (fraction/sec) while holding
+  zoneFall: 0.7,          // green zone speed while released
+  // fish difficulty by tier — rarer fish swim faster and change direction
+  // more often; legendary also darts (sudden jumps). The zone the player
+  // moves is the same size for every fish; the fish is what gets harder.
+  reel: {
+    common:    { speed: 0.28, changeSec: 1.3,  dart: 0 },
+    rare:      { speed: 0.50, changeSec: 0.8,  dart: 0.12 },
+    legendary: { speed: 0.75, changeSec: 0.45, dart: 0.30 }
+  },
   greenBase: 0.22,
   greenPerRod: 0.08,
   fish: [
-    { name: 'Ikan Koi',    weightDay: 30, weightNight: 18, coins: 10,  color: 0xff8c42, size: 0.55, rare: false },
-    { name: 'Ikan Mas',    weightDay: 25, weightNight: 18, coins: 12,  color: 0xffd94a, size: 0.5,  rare: false },
-    { name: 'Lele',        weightDay: 20, weightNight: 16, coins: 15,  color: 0x8a7f8d, size: 0.65, rare: false },
-    { name: 'Gurame',      weightDay: 15, weightNight: 14, coins: 25,  color: 0x7fb069, size: 0.7,  rare: false },
-    { name: 'Ikan Cupang', weightDay: 10, weightNight: 12, coins: 40,  color: 0xff5a7a, size: 0.42, rare: true },
-    { name: 'Ikan Badut',  weightDay: 0,  weightNight: 12, coins: 50,  color: 0xff7a1a, size: 0.45, rare: true },
-    { name: 'Ikan Cahaya', weightDay: 0,  weightNight: 4,  coins: 500, color: 0xffe95e, size: 0.9,  rare: true, legendary: true }
+    { name: 'Ikan Koi',    icon: '🐟', weightDay: 30, weightNight: 18, coins: 10,  color: 0xff8c42, size: 0.55, rare: false },
+    { name: 'Ikan Mas',    icon: '🐠', weightDay: 25, weightNight: 18, coins: 12,  color: 0xffd94a, size: 0.5,  rare: false },
+    { name: 'Lele',        icon: '🦈', weightDay: 20, weightNight: 16, coins: 15,  color: 0x8a7f8d, size: 0.65, rare: false },
+    { name: 'Gurame',      icon: '🐡', weightDay: 15, weightNight: 14, coins: 25,  color: 0x7fb069, size: 0.7,  rare: false },
+    { name: 'Ikan Cupang', icon: '🎏', weightDay: 10, weightNight: 12, coins: 40,  color: 0xff5a7a, size: 0.42, rare: true },
+    { name: 'Ikan Badut',  icon: '🤡', weightDay: 0,  weightNight: 12, coins: 50,  color: 0xff7a1a, size: 0.45, rare: true },
+    // legendary bite chance is 10% at night (weight 10 of 100 total, no
+    // bait) — Dell: "kemungkinan dapatnya hanya 10%". Golden Bait doubles
+    // rare + legendary weights, so with bait it bites more often.
+    { name: 'Ikan Cahaya', icon: '✨', weightDay: 0,  weightNight: 10, coins: 500, color: 0xffe95e, size: 0.9,  rare: true, legendary: true }
   ],
   shop: [
-    { id: 'rod2',  name: 'Strong Rod',  icon: '🎣', cost: 60,  desc: 'Sturdier rod — timing green zone +8%.' },
-    { id: 'rod3',  name: 'Master Rod',  icon: '🏆', cost: 150, desc: 'Master craft — timing green zone +8% more. Needs Strong Rod.', needs: 'rod2' },
+    { id: 'rod2',  name: 'Strong Rod',  icon: '🎣', cost: 60,  desc: 'Sturdier rod — reel green zone +8% taller.' },
+    { id: 'rod3',  name: 'Master Rod',  icon: '🏆', cost: 150, desc: 'Master craft — reel green zone +8% more. Needs Strong Rod.', needs: 'rod2' },
     { id: 'bait',  name: 'Golden Bait', icon: '✨', cost: 80,  desc: 'Shiny bait — rare & legendary fish bite twice as often.' },
     { id: 'spot2', name: 'West Rock Spot', icon: '🪨', cost: 120, desc: 'Unlock a second fishing spot on the west rocks — catches pay 1.5x coins.' }
   ]
@@ -276,8 +308,13 @@ const S = {
   time: CFG.startTime,           // 0..1 fraction of a day
   phase: 'SUNSET',
   fishState: 'idle',             // idle | casting | waiting | bite
-  biteAt: 0, biteDeadline: 0, markerPos: 0, markerDir: 1,
-  greenStart: 0.3, greenWidth: CFG.greenBase,
+  biteAt: 0, biteDeadline: 0,
+  // Stardew reel state: the fish icon swims on its own (reelFishPos 0..1,
+  // bottom of the bar = 0), the player moves the green zone (reelZonePos
+  // = bottom of the zone, height = greenWidth), progress fills in-zone.
+  reelFishPos: 0.5, reelFishDir: 1, reelFishSpeed: 0, reelChangeAt: 0, reelDart: 0,
+  reelZonePos: 0.3, reelProgress: 0.3, reelHeld: false,
+  greenWidth: CFG.greenBase,     // green zone HEIGHT (fraction of the bar)
   currentSpot: null, currentFish: null,
   legendaryCaught: false, legendarySpawned: false,
   keys: {}, pos: new THREE.Vector3(0, 1.2, 6), heading: 0,
@@ -656,8 +693,14 @@ for (let i = 0; i < 9; i++) {
     new THREE.MeshLambertMaterial({ color: 0x6b4423 }));
   post.position.set(x, -0.5, z); dock.add(post);
 });
+// Dock edge (deck end): last plank centre 37.4 + half depth 0.75.
+// The player must be able to WALK to the edge (the old walkable end was
+// z=33.5 while the planks run to 38.15 — Dell: the standing circle was too
+// far from the edge, so the line had to cross the planks to reach the
+// water) and the fishing line arcs over this edge, never through it.
+const DOCK_EDGE_Z = CFG.islandRadius - 1 + 8 * 1.55 + 0.75;
 const SPOTS = [
-  { id: 'dock', name: 'Main Dock', pos: new THREE.Vector3(0, 1.3, CFG.dockEndZ), ring: null, locked: false, mult: 1, radius: 5 },
+  { id: 'dock', name: 'Main Dock', pos: new THREE.Vector3(0, 1.3, 36), ring: null, locked: false, mult: 1, radius: 3 },
   { id: 'rock', name: 'West Rock', pos: new THREE.Vector3(-21.5, 1.3, 8), ring: null, locked: true, mult: 1.5, radius: 5 }
 ];
 SPOTS.forEach((sp) => {
@@ -1228,11 +1271,35 @@ const rodGroup = new THREE.Group();
   rodGroup.visible = false;
   scene.add(rodGroup);
 }
+const LINE_SEGS = 12; // the rod line is an arc, not a straight chord
 const rodLineGeo = new THREE.BufferGeometry();
-rodLineGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0], 3));
+rodLineGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Array((LINE_SEGS + 1) * 3).fill(0), 3));
 const rodLine = new THREE.Line(rodLineGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }));
 rodLine.visible = false; rodLine.frustumCulled = false;
 scene.add(rodLine);
+// Fishing-line arc (Dell, 2026-12-05): the old straight chord from the rod
+// tip to the bobber dipped THROUGH the dock planks on its way down — the
+// line "nembus ke kayu". The line is now a cubic Bezier that leaves the
+// tip forward + slightly up and stays high until just past the dock edge,
+// then drops steeply into the water. The high point sits just past the
+// edge (or near the bobber when fishing from the rock, where there is no
+// deck to clear), so the line can never cross the planks.
+function lineArcPoint(t, tip, end, out) {
+  const dx = end.x - tip.x, dz = end.z - tip.z;
+  const dist = Math.hypot(dx, dz);
+  const nx = dist > 0.01 ? dx / dist : 0, nz = dist > 0.01 ? dz / dist : 1;
+  const fwd = Math.min(2, dist * 0.3);
+  const p1x = tip.x + nx * fwd, p1y = tip.y + 0.6, p1z = tip.z + nz * fwd;
+  const p2z = Math.max(tip.z + 1, Math.min(end.z - 0.5, DOCK_EDGE_Z + 1.2));
+  const p2x = end.x, p2y = tip.y + 0.3;
+  const u = 1 - t;
+  out.set(
+    u * u * u * tip.x + 3 * u * u * t * p1x + 3 * u * t * t * p2x + t * t * t * end.x,
+    u * u * u * tip.y + 3 * u * u * t * p1y + 3 * u * t * t * p2y + t * t * t * end.y,
+    u * u * u * tip.z + 3 * u * u * t * p1z + 3 * u * t * t * p2z + t * t * t * end.z);
+  return out;
+}
+const _arcV = new THREE.Vector3();
 const _rodV1 = new THREE.Vector3(), _rodV2 = new THREE.Vector3(), _rodV3 = new THREE.Vector3(), _rodV4 = new THREE.Vector3();
 
 /* ================================================================
@@ -1241,8 +1308,8 @@ const _rodV1 = new THREE.Vector3(), _rodV2 = new THREE.Vector3(), _rodV3 = new T
 const camTarget = new THREE.Vector3(0, 3.2, 6);
 function isOnIsland(x, z) {
   if (Math.hypot(x, z) <= CFG.islandRadius - 1.2) return true;
-  // dock walkway
-  if (Math.abs(x) <= 2.1 && z >= CFG.islandRadius - 1.5 && z <= CFG.dockEndZ + 0.5) return true;
+  // dock walkway — runs the full length of the planks to the edge
+  if (Math.abs(x) <= 2.1 && z >= CFG.islandRadius - 1.5 && z <= DOCK_EDGE_Z - 0.5) return true;
   // west rock spot
   if (Math.hypot(x + 21.5, z - 8) <= 3.4) return true;
   return false;
@@ -1539,6 +1606,11 @@ function pickFish() {
   for (const e of entries) { r -= e.w; if (r <= 0) return e.f; }
   return CFG.fish[0];
 }
+function reelDiff(f) {
+  // Stardew reel difficulty by tier — the fish is what gets harder, the
+  // green zone the player moves stays the same size for every fish.
+  return f.legendary ? CFG.reel.legendary : f.rare ? CFG.reel.rare : CFG.reel.common;
+}
 function castLine() {
   if (S.fishState !== 'idle') return;
   if (!S.currentSpot) { toast('Walk to the glowing ring on the dock to fish! 🎣'); tone(220, 0.2, 'sine', 0.1); return; }
@@ -1565,7 +1637,7 @@ function castLine() {
       S.fishState = 'waiting';
       const wait = CFG.biteMinSec + Math.random() * (CFG.biteMaxSec - CFG.biteMinSec);
       S.biteAt = performance.now() + wait * 1000;
-      S.biteDeadline = S.biteAt + CFG.biteWindowSec * 1000;
+      S.biteDeadline = S.biteAt + CFG.reelTimeoutSec * 1000;
       $('hint').textContent = 'Waiting for a bite… watch the bobber!';
       if (Math.random() < 0.6) say(pick(LINES.waiting));
     }
@@ -1573,20 +1645,17 @@ function castLine() {
   fly();
 }
 function reelIn() {
+  // Reel in EARLY (still waiting): the fish got away. During the bite the
+  // Stardew reel runs on HOLD — a press does nothing, the progress bar
+  // decides the catch, so reelIn() is never called in 'bite' state.
   if (S.fishState === 'waiting') {
     bobber.visible = false; S.fishState = 'idle';
-    $('timing-wrap').classList.add('hidden');
+    $('reel-wrap').classList.add('hidden');
     $('hint').textContent = 'Walk to the glowing ring on the dock, then press SPACE to cast';
     toast('Reeled in too early — the fish got away!'); sfx.miss();
     say(pick(LINES.miss));
     return;
   }
-  if (S.fishState !== 'bite') return;
-  const inGreen = S.markerPos >= S.greenStart && S.markerPos <= S.greenStart + S.greenWidth;
-  $('timing-wrap').classList.add('hidden');
-  bobber.visible = false;
-  if (inGreen) catchFish();
-  else { S.fishState = 'idle'; toast('Missed! The fish slipped off the hook…'); sfx.miss(); say(pick(LINES.miss)); }
 }
 function catchFish() {
   const f = S.currentFish || pickFish();
@@ -1777,7 +1846,10 @@ function toggleShop() {
 }
 window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
-  if (k === ' ') { e.preventDefault(); onAction(); return; }
+  // Space is the reel HOLD (Stardew): keydown starts the hold, keyup ends
+  // it. The press itself still fires onAction (cast / early reel-in), but
+  // during a bite the press does nothing — the hold drives the green zone.
+  if (k === ' ') { e.preventDefault(); S.reelHeld = true; onAction(); return; }
   S.keys[k] = true;
   if (k === 'u') toggleShop();
   if (k === 'm') toggleMute();
@@ -1786,7 +1858,7 @@ window.addEventListener('keydown', (e) => {
   if (k === '+' || k === '=') setCamDist(S.camDistTarget - 1.5); // zoom in
   if (k === '-') setCamDist(S.camDistTarget + 1.5); // zoom out
 });
-window.addEventListener('keyup', (e) => { S.keys[e.key.toLowerCase()] = false; });
+window.addEventListener('keyup', (e) => { if (e.key === ' ') S.reelHeld = false; S.keys[e.key.toLowerCase()] = false; });
 // Camera zoom — wheel / +/- keys / two-finger pinch. Clamped 8–18 m; the
 // distance itself smooth-lerps toward the target in updateMovement, so a
 // zoom never jumps.
@@ -1842,7 +1914,8 @@ function onAction() {
   if (!S.started || S.paused) return;
   if ($('shop').classList.contains('hidden') === false) return;
   if (S.fishState === 'idle') castLine();
-  else if (S.fishState === 'bite' || S.fishState === 'waiting') reelIn();
+  else if (S.fishState === 'waiting') reelIn();
+  // 'bite': the Stardew reel runs on HOLD — a press does nothing here.
 }
 function toggleMute() {
   S.muted = !S.muted;
@@ -1870,7 +1943,9 @@ document.querySelectorAll('#touch .tbtn').forEach((b) => {
   b.addEventListener('touchstart', (e) => { e.preventDefault(); S.keys[k] = true; }, { passive: false });
   b.addEventListener('touchend', (e) => { e.preventDefault(); S.keys[k] = false; }, { passive: false });
 });
-$('touch-cast').addEventListener('touchstart', (e) => { e.preventDefault(); onAction(); }, { passive: false });
+$('touch-cast').addEventListener('touchstart', (e) => { e.preventDefault(); S.reelHeld = true; onAction(); }, { passive: false });
+$('touch-cast').addEventListener('touchend', (e) => { e.preventDefault(); S.reelHeld = false; }, { passive: false });
+$('touch-cast').addEventListener('touchcancel', () => { S.reelHeld = false; });
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -2027,32 +2102,66 @@ function animate() {
       bobber.position.y = -2.05 + Math.sin(elapsed * 2) * 0.08;
       bobber.rotation.z = Math.sin(elapsed * 1.6) * 0.15;
       if (performance.now() >= S.biteAt && performance.now() < S.biteDeadline) {
-        // bite! show timing bar
+        // bite! start the Stardew reel: the biting fish's icon swims in
+        // the vertical bar, the player chases it with the green zone.
         if (S.fishState !== 'bite') {
           S.fishState = 'bite';
           S.currentFish = pickFish();
-          S.markerPos = 0; S.markerDir = 1;
+          const diff = reelDiff(S.currentFish);
+          S.reelFishSpeed = diff.speed; S.reelDart = diff.dart;
+          S.reelFishPos = 0.3 + Math.random() * 0.4;
+          S.reelFishDir = Math.random() < 0.5 ? -1 : 1;
+          S.reelChangeAt = performance.now() + diff.changeSec * 1000;
           S.greenWidth = CFG.greenBase + (S.rodLevel - 1) * CFG.greenPerRod;
-          S.greenStart = 0.1 + Math.random() * (0.9 - S.greenWidth - 0.1);
-          $('timing-green').style.left = (S.greenStart * 100) + '%';
-          $('timing-green').style.width = (S.greenWidth * 100) + '%';
-          $('timing-wrap').classList.remove('hidden');
+          S.reelZonePos = Math.max(0, Math.min(1 - S.greenWidth, S.reelFishPos - S.greenWidth / 2));
+          S.reelProgress = CFG.reelStartProgress;
+          $('reel-fish').textContent = S.currentFish.icon || '🐟';
+          $('reel-zone').style.height = (S.greenWidth * 100) + '%';
+          $('reel-zone').style.bottom = (S.reelZonePos * 100) + '%';
+          $('reel-fish').style.bottom = (S.reelFishPos * 100) + '%';
+          $('reel-progress-fill').style.height = (S.reelProgress * 100) + '%';
+          $('reel-wrap').classList.remove('hidden');
           bobber.position.y = -2.3; // dip!
           sfx.bite();
           say(pick(LINES.bite));
-          $('hint').textContent = '❗ BITE! Press SPACE in the green zone!';
+          $('hint').textContent = '❗ BITE! Hold SPACE — keep the fish in the green zone!';
         }
       }
     }
     if (S.fishState === 'bite') {
-      S.markerPos += S.markerDir * CFG.markerSpeed * dt;
-      if (S.markerPos > 1) { S.markerPos = 1; S.markerDir = -1; }
-      if (S.markerPos < 0) { S.markerPos = 0; S.markerDir = 1; }
-      $('timing-marker').style.left = 'calc(' + (S.markerPos * 100) + '% - 3px)';
-      if (performance.now() >= S.biteDeadline) {
-        $('timing-wrap').classList.add('hidden');
+      // --- Stardew reel, one frame ---
+      const now = performance.now();
+      const diff = reelDiff(S.currentFish || CFG.fish[0]);
+      // the fish swims on its own: steady drift + a new direction every
+      // changeSec; legendary fish also dart (sudden jumps) — hardest.
+      S.reelFishPos += S.reelFishDir * S.reelFishSpeed * dt;
+      if (S.reelFishPos > 1) { S.reelFishPos = 1; S.reelFishDir = -1; }
+      if (S.reelFishPos < 0) { S.reelFishPos = 0; S.reelFishDir = 1; }
+      if (now >= S.reelChangeAt) {
+        S.reelFishDir = Math.random() < 0.5 ? -1 : 1;
+        if (S.reelDart > 0 && Math.random() < S.reelDart) {
+          S.reelFishPos = Math.max(0, Math.min(1, S.reelFishPos + (Math.random() - 0.5) * 0.3));
+        }
+        S.reelChangeAt = now + diff.changeSec * (0.7 + Math.random() * 0.6) * 1000;
+      }
+      // the player moves the green zone: HOLD = rise, release = fall.
+      S.reelZonePos += (S.reelHeld ? CFG.zoneRise : -CFG.zoneFall) * dt;
+      S.reelZonePos = Math.max(0, Math.min(1 - S.greenWidth, S.reelZonePos));
+      // progress fills in-zone, drains out-of-zone.
+      const inZone = S.reelFishPos >= S.reelZonePos && S.reelFishPos <= S.reelZonePos + S.greenWidth;
+      S.reelProgress += (inZone ? CFG.reelFillRate : -CFG.reelDrainRate) * dt;
+      S.reelProgress = Math.max(0, Math.min(1, S.reelProgress));
+      $('reel-fish').style.bottom = (S.reelFishPos * 100) + '%';
+      $('reel-zone').style.bottom = (S.reelZonePos * 100) + '%';
+      $('reel-progress-fill').style.height = (S.reelProgress * 100) + '%';
+      if (S.reelProgress >= 1) {
+        $('reel-wrap').classList.add('hidden');
+        bobber.visible = false;
+        catchFish();
+      } else if (S.reelProgress <= 0 || now >= S.biteDeadline) {
+        $('reel-wrap').classList.add('hidden');
         bobber.visible = false; S.fishState = 'idle';
-        toast('Too slow — the fish got away!'); sfx.miss();
+        toast('The fish got away!'); sfx.miss();
         say(pick(LINES.miss));
       }
     }
@@ -2074,8 +2183,16 @@ function animate() {
       rodGroup.visible = true;
       const tip = handMid.clone().addScaledVector(dir, 1.75);
       const end = bobber.visible ? bobber.position.clone() : tip.clone().add(new THREE.Vector3(0, -0.8, 0));
+      // the line is an arc over the dock edge (lineArcPoint), never a
+      // straight chord through the planks; while the bobber is still
+      // flying it is a short straight dangle below the tip.
       const pa = rodLineGeo.attributes.position.array;
-      pa[0] = tip.x; pa[1] = tip.y; pa[2] = tip.z; pa[3] = end.x; pa[4] = end.y; pa[5] = end.z;
+      for (let i = 0; i <= LINE_SEGS; i++) {
+        const t = i / LINE_SEGS;
+        if (bobber.visible) lineArcPoint(t, tip, end, _arcV);
+        else _arcV.lerpVectors(tip, end, t);
+        pa[i * 3] = _arcV.x; pa[i * 3 + 1] = _arcV.y; pa[i * 3 + 2] = _arcV.z;
+      }
       rodLineGeo.attributes.position.needsUpdate = true;
       rodLine.visible = true;
     } else {
@@ -2219,14 +2336,14 @@ async function autotest() {
     await sleep(6000);
     const ad = window.__PULAU__.armDir();
     ok('idle pose: arms hang down, not T-pose', !!ad && ad[1] < -0.7, 'armDir=[' + (ad || []).map((v) => v.toFixed(2)).join(',') + '] poseBlend=' + window.__PULAU__.poseBlend.toFixed(2));
-    // ring zone is forgiving (~5 m): standing 3.5 m from the ring still counts,
-    // and the "press SPACE" prompt shows
-    S.pos.set(0, 1.2, CFG.dockEndZ - 3.5); if (fisherman) fisherman.position.copy(S.pos);
+    // ring zone: the dock ring moved to the dock edge (z=36, radius 3) —
+    // standing 2 m from it still counts, and the "press SPACE" prompt shows
+    S.pos.set(0, 1.2, 34); if (fisherman) fisherman.position.copy(S.pos);
     for (let i = 0; i < 25 && !S.currentSpot; i++) await sleep(400);
-    ok('ring zone forgiving (3.5 m away still in zone)', !!S.currentSpot, S.currentSpot && S.currentSpot.name);
+    ok('ring zone forgiving (2 m away still in zone)', !!S.currentSpot, S.currentSpot && S.currentSpot.name);
     ok('cast prompt shows in zone', !$('cast-prompt').classList.contains('hidden'), '');
     // teleport to dock spot and cast
-    S.pos.set(0, 1.2, CFG.dockEndZ - 1); if (fisherman) fisherman.position.copy(S.pos);
+    S.pos.set(0, 1.2, 35); if (fisherman) fisherman.position.copy(S.pos);
     await sleep(300);
     // S.currentSpot is set once per rendered frame in updateMovement —
     // poll instead of a fixed sleep: at ~2 fps in swiftshader, 300 ms
@@ -2241,11 +2358,19 @@ async function autotest() {
     S.biteAt = performance.now();
     for (let i = 0; i < 15 && S.fishState !== 'bite'; i++) await sleep(400);
     ok('bite state', S.fishState === 'bite', S.fishState);
-    // put marker in the green zone and reel
-    S.markerPos = S.greenStart + S.greenWidth / 2;
+    ok('reel UI shows (Stardew vertical bar)', !$('reel-wrap').classList.contains('hidden'), '');
+    ok('reel shows the biting fish icon', $('reel-fish').textContent.length > 0, $('reel-fish').textContent);
+    // hold to reel: freeze the fish in the zone, hold Space, progress must
+    // fill through the REAL hold path and the catch must land. (Progress
+    // starts 0.95 here — headless swiftshader renders ~0.5 fps with dt
+    // clamped to 0.05 s, so filling from 0.3 would need a minute of frames;
+    // the fill itself is proven by the code test in test-pulau.js.)
     const c0 = S.fishCaught;
-    reelIn();
-    ok('catch in green zone', S.fishCaught === c0 + 1, 'caught=' + S.fishCaught);
+    S.reelFishSpeed = 0; S.reelFishPos = S.reelZonePos + S.greenWidth / 2; S.reelProgress = 0.95;
+    S.reelHeld = true;
+    for (let i = 0; i < 30 && S.fishState === 'bite'; i++) await sleep(500);
+    S.reelHeld = false;
+    ok('catch by holding in the zone', S.fishCaught === c0 + 1, 'caught=' + S.fishCaught);
     ok('coins awarded', S.coins > 0, 'coins=' + S.coins);
     // cat catch-up: teleport the fisherman far from the cat — she must
     // teleport/follow back instead of being left far behind

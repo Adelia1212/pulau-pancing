@@ -44,7 +44,7 @@ check('island radius sane', CFG.islandRadius >= 20 && CFG.islandRadius <= 35, 'r
 check('dock beyond island edge', CFG.dockEndZ > CFG.islandRadius, 'dock=' + CFG.dockEndZ);
 check('walk slower than run', CFG.walkSpeed < CFG.runSpeed && CFG.walkSpeed >= 4);
 check('day length 2-6 min', CFG.dayLengthSec >= 120 && CFG.dayLengthSec <= 360, CFG.dayLengthSec + 's');
-check('bite window reachable', CFG.biteMinSec < CFG.biteMaxSec && CFG.biteWindowSec >= 2);
+check('reel fight has a timeout (bite window reachable)', CFG.biteMinSec < CFG.biteMaxSec && CFG.reelTimeoutSec >= 10, CFG.reelTimeoutSec + 's');
 check('green zone fits in bar', CFG.greenBase + 2 * CFG.greenPerRod < 0.9, 'max=' + (CFG.greenBase + 2 * CFG.greenPerRod));
 check('7 fish types', CFG.fish.length === 7);
 check('legendary fish exists, night-only, 500 coins', (() => {
@@ -67,7 +67,7 @@ check('all 3 anim names used', ['Walking', 'Running', 'Fishing_Cast'].every((a) 
 check('title screen h1 is FISHING SURVIVAL (Boy & Annisa are characters, not the title)', html.includes('<h1>FISHING SURVIVAL</h1>') && !html.includes('<h1>BOY'));
 check('old name PULAU PANCING gone from the page', !/PULAU PANCING/i.test(html));
 check('HUD coins + fish count', html.includes('id="coins"') && html.includes('id="fish-count"'));
-check('timing bar present', html.includes('id="timing-bar"'));
+check('Stardew reel bar present (vertical track + zone + fish + progress)', html.includes('id="reel-wrap"') && html.includes('id="reel-track"') && html.includes('id="reel-zone"') && html.includes('id="reel-fish"') && html.includes('id="reel-progress"'));
 check('shop overlay present', html.includes('id="shop"'));
 check('cat GLB referenced (real cat, no placeholder)', html.includes('white-cat.glb') && !html.includes('PLACEHOLDER'));
 check('cat anims used', ['cat_idle', 'cat_walk', 'fox_mon_xiaohuli_01_sit'].every((a) => html.includes("'" + a + "'")));
@@ -132,7 +132,7 @@ check('camera keep-out safety net (lerp path can cut a corner through the hut)',
 check('player cannot walk through hut / pine trunks (unified obstacle list)', html.includes('blockedAt') && html.includes('obstacleAt') && html.includes("kind: 'box', cx: -8, cz: -16, hx: 3.9, hz: 3.8"));
 check('clock + phase from one time source (phaseInfo)', html.includes('phaseInfo') && html.includes('isNight() { return phaseInfo(S.time).night; }'));
 check('clock refreshed every frame in updateSky', html.includes("$('clock-line').textContent = clockText()"));
-check('fishing zone forgiving (~5 m) + zone disc + arrow', html.includes('radius: 5') && html.includes('zoneDisc') && html.includes('sp.arrow'));
+check('fishing zones + zone disc + arrow (dock ring at the edge, radius 3; rock 5)', html.includes('radius: 3') && html.includes('radius: 5') && html.includes('zoneDisc') && html.includes('sp.arrow'));
 check('cast prompt element + shown in zone', html.includes('id="cast-prompt"') && html.includes("const inZone = !!S.currentSpot"));
 check('cat follows faster than walk + teleports when >15 m behind', html.includes('dist > 15') && html.includes('Math.min(13, Math.max(7, dist * 0.9))'));
 check('boat seated low in the water (y -2.7, rides waveHeight)', html.includes('distantBoat.position.set(-30, -2.7, -40)') && html.includes('waveHeight(distantBoat.position.x, distantBoat.position.z)'));
@@ -433,6 +433,162 @@ check('autotest proves the cat slides around a rock and catches up',
     'd=' + dodgeDist(0, 1.4, 12).toFixed(3));
   check('sim: dodge angles cover the full circle in 12 deg steps',
     [0, 0.21, -0.21, 0.42, -0.42, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4].length === 11);
+})();
+
+// ---- Stardew reel minigame (2026-12-05, Dell picked image #3) ----
+// The old horizontal timing bar (white marker bouncing at 1.5, press in
+// the green zone) is gone: the marker was too fast and the box had no
+// fish in it. The new minigame is Stardew's vertical bar — the fish icon
+// swims up/down on its own, the player moves the green zone by HOLDING
+// Space / CAST (hold = rise, release = fall), progress fills in-zone and
+// drains out-of-zone. Difficulty comes from the fish: common swims slow
+// and gentle, legendary is fastest and darts. Legendary bites only ~10%
+// of night bites.
+check('old horizontal timing bar gone (no timing-wrap/bar/green/marker, no markerSpeed/biteWindowSec/markerPos/greenStart)',
+  !html.includes('timing-wrap') && !html.includes('timing-bar') && !html.includes('timing-green') && !html.includes('timing-marker') &&
+  !html.includes('markerSpeed') && !html.includes('biteWindowSec') && !html.includes('markerPos') && !html.includes('greenStart') &&
+  !html.includes('markerDir'));
+check('reel config present (fill/drain/start/timeout/rise/fall + per-tier difficulty)',
+  !!CFG.reel && CFG.reelFillRate > 0 && CFG.reelDrainRate > 0 && CFG.reelStartProgress > 0 && CFG.reelStartProgress < 1 &&
+  CFG.reelTimeoutSec >= 10 && CFG.zoneRise > 0 && CFG.zoneFall > 0 &&
+  !!CFG.reel.common && !!CFG.reel.rare && !!CFG.reel.legendary);
+check('every fish has an icon for the reel (the fish picture in the bar)',
+  CFG.fish.every((f) => typeof f.icon === 'string' && f.icon.length > 0));
+check('reel state fields exist (fish pos/dir/speed, zone pos, progress, hold)',
+  html.includes('reelFishPos') && html.includes('reelFishDir') && html.includes('reelFishSpeed') &&
+  html.includes('reelZonePos') && html.includes('reelProgress') && html.includes('reelHeld'));
+check('reel difficulty helper picks by tier (legendary > rare > common)',
+  html.includes('function reelDiff(f)') && html.includes('f.legendary ? CFG.reel.legendary : f.rare ? CFG.reel.rare : CFG.reel.common'));
+check('reel hold wiring: Space keydown starts the hold, keyup ends it',
+  html.includes("S.reelHeld = true; onAction()") && html.includes("if (e.key === ' ') S.reelHeld = false"));
+check('reel hold wiring: touch CAST hold sets reelHeld (touchstart on, touchend/touchcancel off)',
+  html.includes("touch-cast').addEventListener('touchstart'") && html.includes("S.reelHeld = true") &&
+  html.includes("touch-cast').addEventListener('touchend'") && html.includes("touch-cast').addEventListener('touchcancel'"));
+check('press does nothing during the bite (the hold drives the reel, no instant win/lose)',
+  html.includes("// 'bite': the Stardew reel runs on HOLD") && !html.includes("S.fishState === 'bite' || S.fishState === 'waiting')"));
+check('rod upgrades widen the reel zone (taller green zone, same for every fish)',
+  html.includes("S.greenWidth = CFG.greenBase + (S.rodLevel - 1) * CFG.greenPerRod"));
+check('reel shows the biting fish icon in the bar',
+  html.includes("$('reel-fish').textContent = S.currentFish.icon"));
+check('reel progress fills in-zone / drains out, catch at full, escape at empty or timeout',
+  html.includes('S.reelProgress += (inZone ? CFG.reelFillRate : -CFG.reelDrainRate) * dt') &&
+  html.includes('if (S.reelProgress >= 1)') && html.includes('else if (S.reelProgress <= 0 || now >= S.biteDeadline)'));
+check('fish swims on its own and bounces at the bar ends',
+  html.includes('S.reelFishPos += S.reelFishDir * S.reelFishSpeed * dt') &&
+  html.includes('if (S.reelFishPos > 1) { S.reelFishPos = 1; S.reelFishDir = -1; }'));
+check('legendary fish darts (sudden jumps on direction change)',
+  html.includes('S.reelDart') && html.includes('(Math.random() - 0.5) * 0.3'));
+check('autotest reels by holding (real hold path, not a shortcut)',
+  html.includes('reel UI shows (Stardew vertical bar)') && html.includes('catch by holding in the zone') &&
+  html.includes('S.reelHeld = true') && html.includes('S.reelProgress = 0.95'));
+(function () {
+  const reel = CFG.reel;
+  const close = (a, b) => Math.abs(a - b) < 1e-9;
+  check('reel: legendary swims fastest, common slowest',
+    reel.legendary.speed > reel.rare.speed && reel.rare.speed > reel.common.speed,
+    'speeds=' + [reel.common.speed, reel.rare.speed, reel.legendary.speed].join(' / '));
+  check('reel: legendary changes direction most often',
+    reel.legendary.changeSec < reel.rare.changeSec && reel.rare.changeSec < reel.common.changeSec,
+    'change=' + [reel.common.changeSec, reel.rare.changeSec, reel.legendary.changeSec].join(' / ') + 's');
+  check('reel: only legendary darts (sudden jumps), common never does',
+    reel.legendary.dart > reel.rare.dart && reel.common.dart === 0,
+    'dart=' + [reel.common.dart, reel.rare.dart, reel.legendary.dart].join(' / '));
+  // zone movement: hold = rise, release = fall, clamped inside the bar
+  const zoneStep = (pos, held, dt, zoneH) => {
+    let p = pos + (held ? CFG.zoneRise : -CFG.zoneFall) * dt;
+    return Math.max(0, Math.min(1 - zoneH, p));
+  };
+  const zoneH = CFG.greenBase;
+  check('reel sim: zone rises while holding', zoneStep(0.3, true, 1, zoneH) > 0.3, 'pos=' + zoneStep(0.3, true, 1, zoneH).toFixed(2));
+  check('reel sim: zone falls when released', zoneStep(0.3, false, 1, zoneH) < 0.3, 'pos=' + zoneStep(0.3, false, 1, zoneH).toFixed(2));
+  check('reel sim: zone clamps at the top of the bar', zoneStep(0.9, true, 5, zoneH) === 1 - zoneH, 'pos=' + zoneStep(0.9, true, 5, zoneH).toFixed(2));
+  check('reel sim: zone clamps at the bottom of the bar', zoneStep(0.1, false, 5, zoneH) === 0, 'pos=' + zoneStep(0.1, false, 5, zoneH).toFixed(2));
+  // progress: fills in-zone, drains out-of-zone
+  const progStep = (prog, inZone, dt) => Math.max(0, Math.min(1, prog + (inZone ? CFG.reelFillRate : -CFG.reelDrainRate) * dt));
+  check('reel sim: progress fills while the fish is in the zone', progStep(0.3, true, 1) > 0.3, 'prog=' + progStep(0.3, true, 1).toFixed(2));
+  check('reel sim: progress drains while the fish is outside the zone', progStep(0.3, false, 1) < 0.3, 'prog=' + progStep(0.3, false, 1).toFixed(2));
+  check('reel sim: keeping the fish in the zone catches it (~2 s from 0.3)',
+    progStep(0.3, true, 2) >= 1, 'prog=' + progStep(0.3, true, 2).toFixed(2));
+  check('reel sim: losing the fish drains to escape (~1.2 s from 0.3)',
+    progStep(0.3, false, 1.2) <= 0, 'prog=' + progStep(0.3, false, 1.2).toFixed(2));
+  // fish movement: drifts, bounces at the bar ends, never leaves 0..1
+  const fishStep = (pos, dir, speed, dt) => {
+    let p = pos + dir * speed * dt, d = dir;
+    if (p > 1) { p = 1; d = -1; }
+    if (p < 0) { p = 0; d = 1; }
+    return [p, d];
+  };
+  const [fp, fd] = fishStep(0.98, 1, reel.legendary.speed, 0.1);
+  check('reel sim: fish bounces at the top of the bar', fp === 1 && fd === -1, 'pos=' + fp + ' dir=' + fd);
+  const [fp2] = fishStep(0.5, 1, reel.common.speed, 1);
+  check('reel sim: common fish drifts gently (0.28/s)', close(fp2, 0.78), 'pos=' + fp2.toFixed(2));
+  // legendary night bite chance ~10% (weights, no bait): 10 of 100 total
+  const nightTotal = CFG.fish.reduce((s, f) => s + f.weightNight, 0);
+  const leg = CFG.fish.find((f) => f.legendary);
+  const legChance = leg.weightNight / nightTotal;
+  check('legendary bite chance is ~10% at night (Dell: only 10%)',
+    Math.abs(legChance - 0.10) < 0.005, 'chance=' + (legChance * 100).toFixed(1) + '%');
+})();
+
+// ---- fishing line arcs over the dock edge (2026-12-05, Dell) ----
+// The old straight chord from the rod tip to the bobber dipped through
+// the dock planks — "benangnya masih nembus ke kayu". Dell suspected the
+// standing circle was too far from the edge, and he was right: the ring
+// sat at z=33 (radius 5) while the walkable dock ended at z=33.5 and the
+// planks run to 38.15, so the player cast from up to 5 m back and the
+// line had to cross the deck. Now the ring is at the edge (z=36, radius
+// 3), the walkway runs the full plank length, and the line is a cubic
+// Bezier arc that stays high until just past the edge, then drops.
+check('dock ring moved to the dock edge (z=36, radius 3 — not 5 m back)',
+  html.includes("pos: new THREE.Vector3(0, 1.3, 36)") && html.includes('radius: 3'));
+check('dock walkway runs the full plank length to the edge',
+  html.includes('const DOCK_EDGE_Z = CFG.islandRadius - 1 + 8 * 1.55 + 0.75') &&
+  html.includes('z <= DOCK_EDGE_Z - 0.5'));
+check('old short walkable dock gone (no z <= dockEndZ + 0.5)',
+  !html.includes('z <= CFG.dockEndZ + 0.5'));
+check('line is an arc over the dock edge (cubic Bezier, LINE_SEGS)',
+  html.includes('function lineArcPoint') && html.includes('const LINE_SEGS = 12') &&
+  html.includes('DOCK_EDGE_Z + 1.2') && html.includes('lineArcPoint(t, tip, end, _arcV)'));
+check('old straight chord line gone',
+  !html.includes('pa[3] = end.x; pa[4] = end.y; pa[5] = end.z;'));
+(function () {
+  // Numeric simulation of the page's lineArcPoint: the line must stay
+  // above the deck (top y = 1.29) for its whole span over the planks.
+  const DOCK_EDGE_Z = 38.15;
+  const lineArcPoint = (t, tip, end) => {
+    const dx = end.x - tip.x, dz = end.z - tip.z;
+    const dist = Math.hypot(dx, dz);
+    const nx = dist > 0.01 ? dx / dist : 0, nz = dist > 0.01 ? dz / dist : 1;
+    const fwd = Math.min(2, dist * 0.3);
+    const p1x = tip.x + nx * fwd, p1y = tip.y + 0.6, p1z = tip.z + nz * fwd;
+    const p2z = Math.max(tip.z + 1, Math.min(end.z - 0.5, DOCK_EDGE_Z + 1.2));
+    const p2x = end.x, p2y = tip.y + 0.3;
+    const u = 1 - t;
+    return {
+      x: u * u * u * tip.x + 3 * u * u * t * p1x + 3 * u * t * t * p2x + t * t * t * end.x,
+      y: u * u * u * tip.y + 3 * u * u * t * p1y + 3 * u * t * t * p2y + t * t * t * end.y,
+      z: u * u * u * tip.z + 3 * u * u * t * p1z + 3 * u * t * t * p2z + t * t * t * end.z
+    };
+  };
+  const minYOverDeck = (tip, end) => {
+    let m = Infinity;
+    for (let i = 0; i <= 40; i++) {
+      const p = lineArcPoint(i / 40, tip, end);
+      if (p.z <= DOCK_EDGE_Z) m = Math.min(m, p.y);
+    }
+    return m;
+  };
+  const tip = { x: 0, y: 2.8, z: 36.5 }, end = { x: 0, y: -2.05, z: 44 };
+  const minY = minYOverDeck(tip, end);
+  check('line arc: clears the dock planks (min y over the deck > 1.35)', minY > 1.35, 'minY=' + minY.toFixed(2) + ' (deck top 1.29)');
+  const tipBack = { x: 0, y: 2.8, z: 34.5 }, endBack = { x: 0, y: -2.05, z: 40 };
+  const minYBack = minYOverDeck(tipBack, endBack);
+  check('line arc: clears the planks even from the back of the ring', minYBack > 1.35, 'minY=' + minYBack.toFixed(2));
+  const tipRock = { x: -21.5, y: 2.8, z: 9 }, endRock = { x: -21.5, y: -2.05, z: 16 };
+  const midRock = lineArcPoint(0.5, tipRock, endRock);
+  check('line arc: rock cast stays high until the drop', midRock.y > 1.5, 'midY=' + midRock.y.toFixed(2));
+  const last = lineArcPoint(1, tip, end);
+  check('line arc: ends exactly at the bobber', last.x === end.x && last.y === end.y && last.z === end.z, JSON.stringify(last));
 })();
 
 console.log(`\n${pass} passed, ${fail} failed`);

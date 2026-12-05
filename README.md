@@ -75,7 +75,7 @@ or deploy the folder as-is to GitHub Pages.
   **M** — mute, **Esc / P** — pause
 
 ## Game loop
-Cast → wait → bite → timing bar → catch → coins → upgrades → rarer fish.
+Cast → wait → bite → Stardew reel (hold to keep the fish in the green zone) → catch → coins → upgrades → rarer fish.
 Night brings the **Ikan Cahaya** (legendary glowing fish, 500 coins). Catching it
 shows the golden Legendary banner and is saved as your best catch.
 
