@@ -1183,7 +1183,7 @@ function spawnRipple(x, z, color) {
 /* ================================================================
    Fisherman — Meshy Pro GLB (Ultra 4K, rigged, Mixamo)
    ================================================================ */
-let fisherman = null, mixer = null, anims = {}, headBone = null;
+let fisherman = null, mixer = null, anims = {}, headBone = null, neckBone = null;
 let glbLoaded = false, glbError = null;
 // Procedural idle pose (arms down at his sides) — the GLB's bind pose is a
 // T-pose and it has no idle clip, so idle used to show the T-pose. These
@@ -1204,7 +1204,14 @@ loader.load('./Meshy_AI_model_20261205_animate.glb', (gltf) => {
   fisherman = gltf.scene;
   fisherman.traverse((o) => {
     if (o.isMesh) { o.castShadow = true; }
-    if (o.name === 'mixamorigHead' || (o.isBone && /Head$/.test(o.name))) { headBone = o; headBone.userData.baseX = o.rotation.x; }
+    // Head + neck are bowed FORWARD in the Meshy GLB's own bind pose
+    // (verified 2026-12-05 from the file: head quat x=0.122 -> ~0.245 rad
+    // ~14 deg, neck quat x=0.076 -> ~0.152 rad ~9 deg) — that is why Boy
+    // always looked like he was bowing. Straighten both here by storing a
+    // CORRECTED baseX, so the existing nod/reset code (which uses baseX)
+    // centres on an upright head. A small natural tilt is kept (~2-3 deg).
+    if (o.name === 'mixamorigHead' || (o.isBone && /Head$/.test(o.name))) { headBone = o; headBone.userData.baseX = o.rotation.x - 0.20; }
+    if (o.isBone && /Neck$/.test(o.name)) { neckBone = o; neckBone.userData.baseX = o.rotation.x - 0.12; }
   });
   // Normalize height to 1.7 m (Dell, 2026-12-05: 1.9 m was too big on
   // screen) — TWO passes. Pass 1: rough scale from the
@@ -1644,9 +1651,11 @@ function updateSpeech() {
   sy = Math.max(bh + 10, sy);
   bubble.style.left = sx + 'px';
   bubble.style.top = sy + 'px';
-  // head nod while talking (applied after mixer.update in the main loop)
+  // head nod while talking (applied after mixer.update in the main loop).
+  // Gentle now (2026-12-05): the old nod was +-0.07 rad at ~1.8 nods/sec,
+  // which read as constant bowing forward/back. Now +-0.04 rad, ~1 nod/sec.
   if (sayAnchor === 'fisherman' && headBone && performance.now() < talkUntil) {
-    headBone.rotation.x = headBone.userData.baseX + Math.sin(performance.now() / 90) * 0.07;
+    headBone.rotation.x = headBone.userData.baseX + Math.sin(performance.now() / 170) * 0.04;
   }
 }
 /* ONE time source: S.time (0..1 = one day). The clock, the phase label
@@ -2090,6 +2099,9 @@ function animate() {
     updateSpeech();
     // head returns to base pose when not talking (nod is applied in updateSpeech)
     if (headBone && performance.now() >= talkUntil) headBone.rotation.x = headBone.userData.baseX;
+    // neck likewise held at its straightened base (see the bind-pose note
+    // at load) so the forward bow never comes back from a clip
+    if (neckBone) neckBone.rotation.x = neckBone.userData.baseX;
     // idle chatter: fisherman (and sometimes the cat) talk if nothing happens
     if (S.fishState === 'idle' && !saying && performance.now() - lastIdleSay > 25000) {
       lastIdleSay = performance.now();
@@ -2324,7 +2336,7 @@ animate();
 /* ================================================================
    Self-test (?autotest=1): drives the real game loop headlessly
    ================================================================ */
-window.__PULAU__ = { S, CFG, say, setCamDist, get fisherman() { return fisherman; }, get headBone() { return headBone; }, get glbLoaded() { return glbLoaded; }, get glbError() { return glbError; }, get anims() { return Object.keys(anims); }, get catGroup() { return catGroup; }, get catHeadBone() { return catHeadBone; }, get catLoaded() { return catLoaded; }, get catError() { return catError; }, get catAnims() { return Object.keys(catAnims); }, get catMode() { return catMode; }, get camera() { return camera; }, get camTarget() { return camTarget; },
+window.__PULAU__ = { S, CFG, say, setCamDist, get fisherman() { return fisherman; }, get headBone() { return headBone; }, get neckBone() { return neckBone; }, get glbLoaded() { return glbLoaded; }, get glbError() { return glbError; }, get anims() { return Object.keys(anims); }, get catGroup() { return catGroup; }, get catHeadBone() { return catHeadBone; }, get catLoaded() { return catLoaded; }, get catError() { return catError; }, get catAnims() { return Object.keys(catAnims); }, get catMode() { return catMode; }, get camera() { return camera; }, get camTarget() { return camTarget; },
   get poseBlend() { return poseBlend; }, get rodVisible() { return rodGroup.visible; },
   // left upper-arm world direction (shoulder -> elbow): y < -0.7 means the
   // arm hangs down (idle pose working); y ~ 0 means T-pose
