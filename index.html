@@ -2092,9 +2092,17 @@ function animate() {
         b.rotation.y += (e[1] - b.rotation.y) * poseBlend;
         b.rotation.z += (e[2] - b.rotation.z) * poseBlend;
       }
-      // breathing: a small ADDITIVE chest offset on top of whatever the
-      // mixer wrote, so it never fights the walk clip's spine
-      if (fishBones.spine) fishBones.spine.rotation.x += Math.sin(elapsed * 1.8) * 0.02 * poseBlend;
+      // breathing: a small chest offset. ROOT CAUSE of the endless nodding
+      // (found 2026-12-05 by testing the game's own three.js mixer): the
+      // old line ADDED sin(...)*0.02 to the spine EVERY FRAME (+=), and the
+      // mixer only rewrites the spine while a clip plays — so while idle
+      // the adds ACCUMULATED into a giant slow bow: up to ~1.33 rad (~76
+      // deg) forward and back every 3.5 s. That is why walking looked
+      // normal (the walk clip reset the spine each step) but standing
+      // still kept nodding, and why head/neck fixes never cured it. Fixed:
+      // SET the spine from its bind base each frame (=, never +=), so the
+      // breath is a true +-0.02 rad (~1 deg) wobble and nothing accumulates.
+      if (fishBones.spine) fishBones.spine.rotation.x = fishBones.spine.userData.baseX + Math.sin(elapsed * 1.8) * 0.02 * poseBlend;
     }
     if (catMixer) catMixer.update(dt);
     updateSpeech();

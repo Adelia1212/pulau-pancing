@@ -104,6 +104,7 @@ check('neck upright = bind pose (baseX = bind rotation, never zeroed)', html.inc
 check('head/neck base never forced to 0 (zeroing tilted the face up at the sky)', !html.includes('headBone.userData.baseX = 0') && !html.includes('neckBone.userData.baseX = 0'));
 check('neck held at straightened base every frame', html.includes('neckBone.rotation.x = neckBone.userData.baseX'));
 check('no talking nod at all: head never oscillates (Dell reported nodding 3x)', !html.includes('headBone.userData.baseX + Math.sin') && html.includes('if (headBone) headBone.rotation.x = headBone.userData.baseX;'));
+check('breathing never accumulates: spine set from bind base (=), not += sine', html.includes('fishBones.spine.rotation.x = fishBones.spine.userData.baseX + Math.sin(elapsed * 1.8) * 0.02 * poseBlend') && !html.includes('fishBones.spine.rotation.x += Math.sin'));
 check('mouth cue in bubble', html.includes('speech-mouth') && html.includes('mouthTalk'));
 // ---- text sweep: coastal land (daratan pesisir), never a floating island ----
 // Dell's live title screen still showed "pulau terapung" because the old
