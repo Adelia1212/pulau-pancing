@@ -83,6 +83,14 @@ check('warm fill light', html.includes('fillLight'));
 check('pine trees (layered firs)', html.includes('pineTree') && html.includes('pines'));
 check('lush bushes + shore rocks', html.includes('bushes') && html.includes('shoreRocks'));
 check('mist + dragonflies', html.includes('mists') && html.includes('dragonflies'));
+// ---- grounded coastal island (2026-12-05: Dell objected to a floating island) ----
+check('no "Floating Island" text anywhere', !/floating island/i.test(html));
+check('no floating underside (no rockCone / magic crystals)', !html.includes('rockCone') && !html.includes('floats on magic') && !html.includes('crystalMat'));
+check('island grounded: sand beach ring at waterline', html.includes('sandRing') && html.includes('sandRing.position.y = -2.0'));
+check('island grounded: rock base into the sea', html.includes('seaBase') && html.includes('seaBase.position.y = -10.5'));
+check('distant islets sit in the sea, not floating', html.includes('Distant sea islets') && !html.includes('Distant mini floating islands'));
+check('dock posts reach into the water', html.includes('post.position.set(x, -0.5, z)'));
+check('title says Tropical Island', html.includes('Cozy Fishing on a Tropical Island'));
 check('cat follow/sit behavior', html.includes('playCatAnim') && html.includes("playCatAnim('sit')") && html.includes("playCatAnim('walk')"));
 check('autotest hook present', html.includes('autotest'));
 check('speech bubble DOM present', html.includes('id="speech-bubble"') && html.includes('id="speech-text"'));

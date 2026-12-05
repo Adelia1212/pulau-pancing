@@ -1,12 +1,22 @@
-# Pulau Pancing — Cozy Fishing on a Floating Island
+# Pulau Pancing — Cozy Fishing on a Tropical Island
 
 Z-Axis Awards 2026 Gaming entry (in progress — not submitted yet).
 
 ## What it is
-A cozy 3D fishing game on a floating island at sunset. You play the Meshy Pro
+A cozy 3D fishing game on a tropical island in the sea at sunset. You play the Meshy Pro
 fisherman (Ultra 4K, rigged, Mixamo skeleton), walk the island and dock, cast
 your line, and catch fish — including the legendary glowing fish that only
 appears at night.
+
+## Setting change — grounded island, not floating (2026-12-05)
+Dell objected to the floating island: the game should be on land and sea.
+The island is now a **grounded coastal island in the sea**: grass top and
+dirt, a sand beach ring at the waterline, and a rock base that continues down
+below the sea surface (visible faintly through the semi-transparent water).
+The distant mini-islands are sea islets rising out of the water, and the
+dock posts reach down into the water. Nothing hangs in the air underneath —
+no floating underside, no void below. Title and all in-game text updated
+("Floating Island" → "Tropical Island").
 
 ## Files
 - `index.html` — the whole game (Three.js r160, local files only, no CDN)
@@ -94,7 +104,7 @@ pine-lake morning). All procedural Three.js, same warm style:
 
 ## Placeholders (to replace, not blockers)
 - **Island / hut / lanterns** — procedural Three.js geometry (clean,
-  warm sunset palette). The island itself may be replaced by a Meshy model later.
+  warm sunset palette). The coastal island itself may be replaced by a Meshy model later.
 - **Legendary fish** — procedural glowing fish mesh; a Meshy legendary-fish model
   can replace `legendFish` later.
 
