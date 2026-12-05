@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Pulau Pancing — Cozy Fishing on a Tropical Island</title>
+<title>Pulau Pancing — Cozy Fishing on the Coast</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html, body { width:100%; height:100%; overflow:hidden; background:#1b1030;
@@ -81,6 +81,12 @@
   #hint { position:absolute; left:50%; bottom:16px; transform:translateX(-50%); font-size:13px;
     font-weight:600; color:#ffe9c9; text-shadow:0 2px 5px #000; background:rgba(0,0,0,.4);
     padding:6px 14px; border-radius:14px; white-space:nowrap; }
+  /* "press SPACE" prompt — shown only while standing in the fishing zone */
+  #cast-prompt { position:absolute; left:50%; bottom:54px; transform:translateX(-50%); font-size:17px;
+    font-weight:800; color:#4a2400; background:linear-gradient(180deg,#ffe066,#ffb347);
+    border:2px solid #fff3c4; border-radius:18px; padding:8px 18px; box-shadow:0 4px 18px rgba(255,170,40,.6);
+    animation:promptPulse 1s infinite alternate; white-space:nowrap; }
+  @keyframes promptPulse { from { transform:translateX(-50%) scale(1); } to { transform:translateX(-50%) scale(1.06); } }
 
   /* ---------- Timing bar (fishing) ---------- */
   #timing-wrap { position:absolute; left:50%; bottom:170px; transform:translateX(-50%);
@@ -137,10 +143,10 @@
 
 <div id="title">
   <h1>PULAU PANCING</h1>
-  <h2>🎣 Cozy fishing on a tropical island — with your white cat</h2>
+  <h2>🎣 Memancing santai di daratan pesisir — bersama kucing putihmu</h2>
   <p class="tag">Cast your line from the dock at sunset, catch koi, catfish and rare fish,
     earn coins, upgrade your rod — and when night falls, the legendary glowing fish appears.
-    Catch it, and the island is yours.</p>
+    Catch it, and you'll be the legend of the coast.</p>
   <button id="start-btn">▶ &nbsp;START FISHING</button>
   <div id="controls-box">
     <b>WASD / Arrow keys</b> — walk (hold a key, he keeps walking) &nbsp;·&nbsp; <b>Shift</b> — run<br>
@@ -177,6 +183,7 @@
     <div id="timing-sub">Press SPACE when the white marker is in the green zone!</div>
   </div>
   <div id="hint">Walk to the glowing ring on the dock, then press SPACE to cast</div>
+  <div id="cast-prompt" class="hidden">🎣 Press SPACE to cast!</div>
 </div>
 
 <div id="shop" class="overlay hidden">
@@ -634,8 +641,8 @@ for (let i = 0; i < 9; i++) {
   post.position.set(x, -0.5, z); dock.add(post);
 });
 const SPOTS = [
-  { id: 'dock', name: 'Main Dock', pos: new THREE.Vector3(0, 1.3, CFG.dockEndZ), ring: null, locked: false, mult: 1 },
-  { id: 'rock', name: 'West Rock', pos: new THREE.Vector3(-21.5, 1.3, 8), ring: null, locked: true, mult: 1.5 }
+  { id: 'dock', name: 'Main Dock', pos: new THREE.Vector3(0, 1.3, CFG.dockEndZ), ring: null, locked: false, mult: 1, radius: 5 },
+  { id: 'rock', name: 'West Rock', pos: new THREE.Vector3(-21.5, 1.3, 8), ring: null, locked: true, mult: 1.5, radius: 5 }
 ];
 SPOTS.forEach((sp) => {
   const ring = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.16, 10, 40),
@@ -643,7 +650,70 @@ SPOTS.forEach((sp) => {
   ring.rotation.x = Math.PI / 2;
   ring.position.copy(sp.pos).setY(1.45);
   scene.add(ring); sp.ring = ring;
+  // wide soft zone disc — shows exactly where to stand (radius = trigger zone,
+  // so the ring no longer looks small while the trigger is forgiving)
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(sp.radius, 32),
+    new THREE.MeshBasicMaterial({ color: 0xffd94a, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false }));
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.copy(sp.pos).setY(1.32);
+  scene.add(disc); sp.zoneDisc = disc;
+  // bobbing down-arrow above the ring — points the player at the spot
+  const arrow = new THREE.Group();
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.1, 12),
+    new THREE.MeshBasicMaterial({ color: 0xffd94a }));
+  cone.rotation.x = Math.PI; arrow.add(cone);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.7, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffd94a }));
+  stem.position.y = 0.85; arrow.add(stem);
+  arrow.position.copy(sp.pos).setY(5.2);
+  scene.add(arrow); sp.arrow = arrow;
 });
+
+/* ---- Camera collision: colliders for the hut + pine canopies ----
+   The camera orbits 8 m behind the fisherman; without this it swings
+   straight through the hut roof and the pine canopies (the fisherman
+   vanished from view twice in the live play-test). Two layers:
+   (1) a raycast from the fisherman to the desired camera spot pulls the
+   camera in front of whatever blocks the view;
+   (2) pushOutOfColliders() pushes any point out of a collider — the
+   safety net for when the ray starts INSIDE a collider (the fisherman
+   can stand under a pine canopy, so his head is inside its cylinder)
+   or the camera's lerp path cuts a corner. The raycast meshes are
+   DoubleSide so a ray starting inside one still hits its far face. */
+const cameraColliders = [
+  { kind: 'box', cx: -8, cy: 4.5, cz: -16, hx: 3.2, hy: 4, hz: 2.8 },
+  ...pines.map((p) => ({ kind: 'cyl', x: p.position.x, z: p.position.z, r: 3.1, y0: 1, y1: 13 }))
+];
+const cameraObstacles = cameraColliders.map((c) => {
+  const geo = c.kind === 'box'
+    ? new THREE.BoxGeometry(c.hx * 2, c.hy * 2, c.hz * 2)
+    : new THREE.CylinderGeometry(c.r, c.r, c.y1 - c.y0, 8);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  m.position.set(c.kind === 'box' ? c.cx : c.x, c.kind === 'box' ? c.cy : (c.y0 + c.y1) / 2, c.kind === 'box' ? c.cz : c.z);
+  m.updateMatrixWorld(true);
+  return m;
+});
+function pushOutOfColliders(p) {
+  for (const c of cameraColliders) {
+    if (c.kind === 'box') {
+      const dx = p.x - c.cx, dy = p.y - c.cy, dz = p.z - c.cz;
+      if (Math.abs(dx) < c.hx && Math.abs(dy) < c.hy && Math.abs(dz) < c.hz) {
+        const px = c.hx - Math.abs(dx), py = c.hy - Math.abs(dy), pz = c.hz - Math.abs(dz);
+        if (px <= py && px <= pz) p.x = c.cx + Math.sign(dx || 1) * (c.hx + 0.3);
+        else if (py <= pz) p.y = c.cy + Math.sign(dy || 1) * (c.hy + 0.3);
+        else p.z = c.cz + Math.sign(dz || 1) * (c.hz + 0.3);
+      }
+    } else {
+      const dx = p.x - c.x, dz = p.z - c.z;
+      const d = Math.hypot(dx, dz);
+      if (d < c.r && p.y > c.y0 && p.y < c.y1) {
+        const s = (c.r + 0.3) / (d || 0.001);
+        p.x = c.x + dx * s; p.z = c.z + dz * s;
+      }
+    }
+  }
+}
+const camRaycaster = new THREE.Raycaster();
 
 /* ---- White cat companion — REAL Meshy Pro GLB ----
    white-cat.glb (33.3 MB, Ultra 4K, Quadruped Dog rig, 17,772 faces):
@@ -909,7 +979,10 @@ const distantBoat = new THREE.Group();
   cabin.position.set(-0.4, 1.8, 0); distantBoat.add(cabin);
   const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 4.5, 6), new THREE.MeshLambertMaterial({ color: 0x4a3220 }));
   mast.position.set(1.2, 3, 0); distantBoat.add(mast);
-  distantBoat.position.set(-34, -2.0, -48);
+  // sits in the water just off the north-west shore, hull low enough that
+  // it stays in the water even at a wave trough (it used to float above
+  // the waterline when the waves dipped)
+  distantBoat.position.set(-30, -2.7, -40);
   scene.add(distantBoat);
 }
 
@@ -937,6 +1010,20 @@ function spawnRipple(x, z, color) {
    ================================================================ */
 let fisherman = null, mixer = null, anims = {}, headBone = null;
 let glbLoaded = false, glbError = null;
+// Procedural idle pose (arms down at his sides) — the GLB's bind pose is a
+// T-pose and it has no idle clip, so idle used to show the T-pose. These
+// target rotations were measured from the bind pose in headless Chrome
+// (2026-12-05): upper arm down with a slight outward tilt, forearm down
+// with a slight forward bend. Applied after mixer.update() in the main
+// loop, blended in/out by poseBlend (0..1) so transitions stay smooth.
+const IDLE_POSE = {
+  LArm: [1.087, 0.0494, 0.0594],
+  RArm: [1.0662, 0.0235, -0.0504],
+  LForeArm: [1.3709, 0.1882, 0.1803],
+  RForeArm: [1.3483, -0.2072, -0.1836]
+};
+let fishBones = {};
+let poseBlend = 0;
 const loader = new GLTFLoader();
 loader.load('./Meshy_AI_model_20261205_animate.glb', (gltf) => {
   fisherman = gltf.scene;
@@ -966,6 +1053,43 @@ loader.load('./Meshy_AI_model_20261205_animate.glb', (gltf) => {
   gltf.animations.forEach((clip) => { anims[clip.name] = mixer.clipAction(clip); });
   glbLoaded = true;
   playAnim('idle');
+  // bones for the procedural idle pose, gloves and rod
+  const findBone = (n) => { let r = null; fisherman.traverse((o) => { if (o.name === n) r = o; }); return r; };
+  fishBones = {
+    LArm: findBone('mixamorigLeftArm'), RArm: findBone('mixamorigRightArm'),
+    LForeArm: findBone('mixamorigLeftForeArm'), RForeArm: findBone('mixamorigRightForeArm'),
+    LHand: findBone('mixamorigLeftHand'), RHand: findBone('mixamorigRightHand'),
+    spine: findBone('mixamorigSpine2')
+  };
+  if (fishBones.spine) fishBones.spine.userData.baseX = fishBones.spine.rotation.x;
+  // fishing gloves — cheap fix for the fused "mitten hands" (four fingers
+  // fused into one flat slab by the Meshy generation). A rounded leather
+  // mitten + cuff, parented to each hand bone so it follows the rig,
+  // oriented along the wrist->fingertip direction measured at load.
+  const gloveMat = new THREE.MeshLambertMaterial({ color: 0x8a5a33 });
+  const cuffMat = new THREE.MeshLambertMaterial({ color: 0x6b4423 });
+  [['LHand', 'mixamorigLeftHandMiddle4'], ['RHand', 'mixamorigRightHandMiddle4']].forEach(([key, tipName]) => {
+    const hand = fishBones[key];
+    if (!hand) return;
+    const g = new THREE.Group();
+    const mitten = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 12), gloveMat);
+    mitten.scale.set(0.06, 0.16, 0.08);
+    mitten.position.y = 0.14;
+    mitten.castShadow = true;
+    g.add(mitten);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.09, 10), cuffMat);
+    cuff.position.y = 0.0;
+    g.add(cuff);
+    const tip = findBone(tipName);
+    if (tip) {
+      const wp = new THREE.Vector3(), tp = new THREE.Vector3();
+      hand.getWorldPosition(wp); tip.getWorldPosition(tp);
+      const dir = tp.sub(wp).normalize();
+      const wq = new THREE.Quaternion(); hand.getWorldQuaternion(wq);
+      g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.applyQuaternion(wq.invert()));
+    }
+    hand.add(g);
+  });
   // Fallback: the GLB's two 4K textures sometimes fail to load through
   // GLTFLoader blob URLs in software-GL/headless environments (the 2K
   // metallic-roughness texture loads fine, and the same 4K PNGs decode fine
@@ -1012,6 +1136,39 @@ function playAnim(name, loop) {
   currentAnim = action;
 }
 
+/* ---- Fishing rod (3D, gripped in both hands while fishing) ----
+   His hands are empty during the cast, which exposes the mitten-hand
+   defect at the most visible moment. A procedural rod — re-aimed every
+   frame between the two hand bones — covers the palms while casting,
+   waiting and biting, and makes the cast read as fishing. The GLB is
+   NOT remodeled. */
+const rodGroup = new THREE.Group();
+{
+  const rodMat = new THREE.MeshLambertMaterial({ color: 0x6b4423 });
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.03, 2.4, 8), rodMat);
+  rod.castShadow = true;
+  rodGroup.add(rod);
+  const tipRing = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 6, 12),
+    new THREE.MeshLambertMaterial({ color: 0x8a8a92 }));
+  tipRing.position.y = 1.2; rodGroup.add(tipRing);
+  const reel = new THREE.Group();
+  const reelBody = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.1),
+    new THREE.MeshLambertMaterial({ color: 0xb8b8c0 }));
+  reel.add(reelBody);
+  const spool = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.06, 10),
+    new THREE.MeshLambertMaterial({ color: 0x8a5a33 }));
+  spool.rotation.z = Math.PI / 2; spool.position.x = 0.09; reel.add(spool);
+  reel.position.y = -0.55; rodGroup.add(reel);
+  rodGroup.visible = false;
+  scene.add(rodGroup);
+}
+const rodLineGeo = new THREE.BufferGeometry();
+rodLineGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0], 3));
+const rodLine = new THREE.Line(rodLineGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }));
+rodLine.visible = false; rodLine.frustumCulled = false;
+scene.add(rodLine);
+const _rodV1 = new THREE.Vector3(), _rodV2 = new THREE.Vector3(), _rodV3 = new THREE.Vector3(), _rodV4 = new THREE.Vector3();
+
 /* ================================================================
    Movement + camera
    ================================================================ */
@@ -1022,6 +1179,14 @@ function isOnIsland(x, z) {
   if (Math.abs(x) <= 2.1 && z >= CFG.islandRadius - 1.5 && z <= CFG.dockEndZ + 0.5) return true;
   // west rock spot
   if (Math.hypot(x + 21.5, z - 8) <= 3.4) return true;
+  return false;
+}
+// solid obstacles: the hut walls and the pine trunks — the player (and the
+// cat) can't walk through the house, which is also what pushed the camera
+// inside the roof in the live play-test
+function blockedAt(x, z) {
+  if (Math.abs(x + 8) < 3.4 && Math.abs(z + 16) < 3.2) return true;
+  for (const p of pines) { if (Math.hypot(x - p.position.x, z - p.position.z) < 0.9) return true; }
   return false;
 }
 function updateMovement(dt) {
@@ -1037,7 +1202,9 @@ function updateMovement(dt) {
     const len = Math.hypot(ix, iz); ix /= len; iz /= len;
     const speed = (S.running ? CFG.runSpeed : CFG.walkSpeed) * dt;
     const nx = S.pos.x + ix * speed, nz = S.pos.z + iz * speed;
-    if (isOnIsland(nx, nz)) { S.pos.x = nx; S.pos.z = nz; }
+    if (isOnIsland(nx, nz) && !blockedAt(nx, nz)) { S.pos.x = nx; S.pos.z = nz; }
+    else if (isOnIsland(nx, S.pos.z) && !blockedAt(nx, S.pos.z)) { S.pos.x = nx; }
+    else if (isOnIsland(S.pos.x, nz) && !blockedAt(S.pos.x, nz)) { S.pos.z = nz; }
     S.heading = Math.atan2(ix, iz);
     if (fisherman) {
       fisherman.position.copy(S.pos);
@@ -1056,14 +1223,32 @@ function updateMovement(dt) {
   const camPos = new THREE.Vector3(
     S.pos.x + Math.sin(S.heading + Math.PI) * 8, 5,
     S.pos.z + Math.cos(S.heading + Math.PI) * 8);
-  camera.position.lerp(camPos, 1 - Math.pow(0.001, dt));
   camTarget.lerp(new THREE.Vector3(S.pos.x, 3.2, S.pos.z), 1 - Math.pow(0.001, dt));
+  // camera collision: if the hut or a pine canopy blocks the line from the
+  // fisherman to the camera, pull the camera in front of the obstacle
+  // instead of letting it swing through the roof/trees
+  {
+    const dir = camPos.clone().sub(camTarget);
+    const dist = dir.length();
+    camRaycaster.set(camTarget, dir.normalize());
+    camRaycaster.far = dist;
+    const hits = camRaycaster.intersectObjects(cameraObstacles, false);
+    if (hits.length) {
+      const d = Math.max(1.6, hits[0].distance - 0.5);
+      camPos.copy(camTarget).addScaledVector(dir, d);
+    }
+    if (camPos.y < 2.6) camPos.y = 2.6;
+    pushOutOfColliders(camPos);
+  }
+  camera.position.lerp(camPos, 1 - Math.pow(0.001, dt));
+  pushOutOfColliders(camera.position);
   camera.lookAt(camTarget);
-  // nearest unlocked spot
+  // nearest unlocked spot (radius = the visible zone disc, ~5 m — the old
+  // 4.2 m trigger was smaller than it looked and easy to overshoot)
   S.currentSpot = null;
   for (const sp of SPOTS) {
     if (sp.locked) continue;
-    if (S.pos.distanceTo(sp.pos) < 4.2) { S.currentSpot = sp; break; }
+    if (S.pos.distanceTo(sp.pos) < sp.radius) { S.currentSpot = sp; break; }
   }
 }
 
@@ -1177,7 +1362,22 @@ function updateSpeech() {
     headBone.rotation.x = headBone.userData.baseX + Math.sin(performance.now() / 90) * 0.07;
   }
 }
-function isNight() { const h = S.time * 24; return h < 5.5 || h >= 18.5; }
+/* ONE time source: S.time (0..1 = one day). The clock, the phase label
+   and "is it night" all derive from it via phaseInfo() — the HUD clock
+   used to update only when updateHUD() ran, so it froze at 15:50 while
+   the phase label (updated every frame) kept cycling through DUSK/NIGHT/
+   DAWN. Now updateSky refreshes the clock, the time bar and the phase
+   every frame, from the same S.time. The label used to flip at the
+   midpoint of each colour segment (DUSK already at 15:36); it now flips
+   at the real hour boundaries below. */
+function phaseInfo(t) {
+  if (t < 0.208 || t >= 0.833) return { label: '🌙 NIGHT', night: true };   // 20:00–05:00
+  if (t < 0.292) return { label: '🌅 DAWN', night: false };                  // 05:00–07:00
+  if (t < 0.583) return { label: '☀️ MORNING', night: false };               // 07:00–14:00
+  if (t < 0.729) return { label: '🌇 SUNSET', night: false };                // 14:00–17:30
+  return { label: '🌆 DUSK', night: false };                                  // 17:30–20:00
+}
+function isNight() { return phaseInfo(S.time).night; }
 function pickFish() {
   const night = isNight();
   let total = 0;
@@ -1283,8 +1483,8 @@ function updateHUD() {
   $('coins').textContent = S.coins;
   $('fish-count').textContent = S.fishCaught;
   $('rod-label').textContent = 'Rod Lv ' + S.rodLevel + (S.hasBait ? ' · ✨ Bait' : '');
-  $('clock-line').textContent = clockText() + ' · Spot: ' + (S.currentSpot ? S.currentSpot.name : '—');
-  $('timebar-fill').style.width = (S.time * 100).toFixed(1) + '%';
+  // (clock line + time bar are refreshed every frame in updateSky, from the
+  // same S.time — updateHUD no longer writes them, so they can't go stale)
   const owned = new Set();
   if (S.rodLevel >= 2) owned.add('rod2');
   if (S.rodLevel >= 3) owned.add('rod3');
@@ -1303,11 +1503,11 @@ function updateHUD() {
    ================================================================ */
 const PALETTES = [
   { t: 0.00, top: 0x0b1030, mid: 0x141a40, hor: 0x1a2350, sun: 0x223366, water: 0x141a3a, label: '🌙 NIGHT', fog: 0x0b1030 },
-  { t: 0.22, top: 0x4a2a7a, mid: 0xff8fa8, hor: 0xff9a5a, sun: 0xffb347, water: 0x8a5a8a, label: '🌅 DAWN', fog: 0xd88a6a },
-  { t: 0.35, top: 0x5a7ab8, mid: 0x9ab8d8, hor: 0xffd9a0, sun: 0xffe9a8, water: 0x6a7fb0, label: '☀️ MORNING', fog: 0x9fc3d8 },
-  { t: 0.58, top: 0x5a2a8c, mid: 0xe87a9e, hor: 0xff8a3d, sun: 0xffd94a, water: 0xa86a96, label: '🌇 SUNSET', fog: 0xff9a6a },
-  { t: 0.72, top: 0x2a1a5e, mid: 0x9a4a7e, hor: 0xc85a8c, sun: 0xff8c5a, water: 0x7a4a7e, label: '🌆 DUSK', fog: 0x7a4a7a },
-  { t: 0.82, top: 0x0b1030, mid: 0x141a40, hor: 0x2a1a4d, sun: 0x223366, water: 0x141a3a, label: '🌙 NIGHT', fog: 0x0b1030 },
+  { t: 0.208, top: 0x4a2a7a, mid: 0xff8fa8, hor: 0xff9a5a, sun: 0xffb347, water: 0x8a5a8a, label: '🌅 DAWN', fog: 0xd88a6a },
+  { t: 0.292, top: 0x5a7ab8, mid: 0x9ab8d8, hor: 0xffd9a0, sun: 0xffe9a8, water: 0x6a7fb0, label: '☀️ MORNING', fog: 0x9fc3d8 },
+  { t: 0.583, top: 0x5a2a8c, mid: 0xe87a9e, hor: 0xff8a3d, sun: 0xffd94a, water: 0xa86a96, label: '🌇 SUNSET', fog: 0xff9a6a },
+  { t: 0.729, top: 0x2a1a5e, mid: 0x9a4a7e, hor: 0xc85a8c, sun: 0xff8c5a, water: 0x7a4a7e, label: '🌆 DUSK', fog: 0x7a4a7a },
+  { t: 0.833, top: 0x0b1030, mid: 0x141a40, hor: 0x2a1a4d, sun: 0x223366, water: 0x141a3a, label: '🌙 NIGHT', fog: 0x0b1030 },
   { t: 1.00, top: 0x0b1030, mid: 0x141a40, hor: 0x1a2350, sun: 0x223366, water: 0x141a3a, label: '🌙 NIGHT', fog: 0x0b1030 }
 ];
 function clockText() {
@@ -1320,7 +1520,7 @@ function paletteAt(t) {
     if (t >= a.t && t <= b.t) {
       const k = (t - a.t) / (b.t - a.t || 1);
       const mix = (ca, cb) => new THREE.Color(ca).lerp(new THREE.Color(cb), k);
-      return { top: mix(a.top, b.top), mid: mix(a.mid, b.mid), hor: mix(a.hor, b.hor), sun: mix(a.sun, b.sun), water: mix(a.water, b.water), fog: mix(a.fog, b.fog), label: k < 0.5 ? a.label : b.label };
+      return { top: mix(a.top, b.top), mid: mix(a.mid, b.mid), hor: mix(a.hor, b.hor), sun: mix(a.sun, b.sun), water: mix(a.water, b.water), fog: mix(a.fog, b.fog), label: a.label };
     }
   }
   return { top: new THREE.Color(0x0b1030), mid: new THREE.Color(0x141a40), hor: new THREE.Color(0x1a2350), sun: new THREE.Color(0x223366), water: new THREE.Color(0x141a3a), fog: new THREE.Color(0x0b1030), label: '🌙 NIGHT' };
@@ -1353,8 +1553,12 @@ function updateSky(dt) {
   stars.material.opacity = nightK * 0.9;
   moonLight.intensity = nightK * 0.5;
   moonDisc.material.opacity = 1;
-  S.phase = p.label;
-  $('phase-label').textContent = p.label;
+  S.phase = phaseInfo(S.time).label;
+  $('phase-label').textContent = S.phase;
+  // clock + time bar: refreshed every frame from the same S.time, so the
+  // HUD clock can never freeze while the phase keeps moving
+  $('clock-line').textContent = clockText() + ' · Spot: ' + (S.currentSpot ? S.currentSpot.name : '—');
+  $('timebar-fill').style.width = (S.time * 100).toFixed(1) + '%';
   // lanterns glow at night
   lanterns.forEach((l) => {
     l.lampMat.emissiveIntensity = 0.4 + nightK * 1.6;
@@ -1488,6 +1692,26 @@ function animate() {
     updateMovement(dt);
     updateSky(dt);
     if (mixer) mixer.update(dt);
+    // procedural idle pose: arms down at his sides + breathing. The GLB
+    // has no idle clip and its bind pose is a T-pose, so without this he
+    // stands with his arms straight out whenever no clip is playing.
+    // poseBlend ramps 0..1 so the arms lower/raise smoothly on transitions;
+    // the blend is re-applied after mixer.update() every frame, so it
+    // always wins over the fading clip underneath.
+    const idleTarget = (S.fishState === 'idle' && !S.moving) ? 1 : 0;
+    poseBlend += (idleTarget - poseBlend) * Math.min(1, dt * 5);
+    if (poseBlend > 0.002 && fisherman) {
+      for (const key of Object.keys(IDLE_POSE)) {
+        const b = fishBones[key], e = IDLE_POSE[key];
+        if (!b) continue;
+        b.rotation.x += (e[0] - b.rotation.x) * poseBlend;
+        b.rotation.y += (e[1] - b.rotation.y) * poseBlend;
+        b.rotation.z += (e[2] - b.rotation.z) * poseBlend;
+      }
+      // breathing: a small ADDITIVE chest offset on top of whatever the
+      // mixer wrote, so it never fights the walk clip's spine
+      if (fishBones.spine) fishBones.spine.rotation.x += Math.sin(elapsed * 1.8) * 0.02 * poseBlend;
+    }
     if (catMixer) catMixer.update(dt);
     updateSpeech();
     // head returns to base pose when not talking (nod is applied in updateSpeech)
@@ -1516,7 +1740,7 @@ function animate() {
     });
     sparkles.material.opacity = 0.35 + Math.sin(elapsed * 2.2) * 0.2 + 0.15;
     if (lighthouseBeam) lighthouseBeam.rotation.y += dt * 0.6;
-    if (distantBoat) { distantBoat.position.y = -2.0 + Math.sin(elapsed * 0.9) * 0.15; distantBoat.rotation.z = Math.sin(elapsed * 0.7) * 0.03; }
+    if (distantBoat) { distantBoat.position.y = -2.7 + waveHeight(distantBoat.position.x, distantBoat.position.z) * 0.12; distantBoat.rotation.z = Math.sin(elapsed * 0.7) * 0.02; }
     // dragonflies flutter near the water; mist drifts low over the sea
     dragonflies.forEach((d) => {
       const u = d.userData;
@@ -1534,11 +1758,24 @@ function animate() {
       const dist = Math.hypot(dx, dz);
       if (S.fishState !== 'idle') {
         playCatAnim('sit');
-      } else if (S.moving && dist > 1.8) {
-        const speed = (dist > 12 ? 4 : 2.2) * dt;
+      } else if (dist > 15) {
+        // too far behind: teleport to 2 m behind the fisherman. Her old
+        // top speed (4 m/s) was slower than his walk (6.5 m/s), so she
+        // could never catch up and was left far behind.
+        const bx = S.pos.x - Math.sin(S.heading) * 2, bz = S.pos.z - Math.cos(S.heading) * 2;
+        if (isOnIsland(bx, bz)) { catGroup.position.x = bx; catGroup.position.z = bz; }
+        else { catGroup.position.x = S.pos.x; catGroup.position.z = S.pos.z; }
+        catGroup.rotation.y = S.heading;
+        playCatAnim('idle');
+        if (Math.random() < 0.4) sfx.meow();
+      } else if (dist > 1.8) {
+        // follow speed scales with distance — always faster than his walk
+        // (6.5 m/s) so she actually catches up; she also follows when he
+        // stops (the old code only moved her while he was moving)
+        const speed = Math.min(13, Math.max(7, dist * 0.9)) * dt;
         const nx = catGroup.position.x + (dx / dist) * speed;
         const nz = catGroup.position.z + (dz / dist) * speed;
-        if (isOnIsland(nx, nz)) { catGroup.position.x = nx; catGroup.position.z = nz; }
+        if (isOnIsland(nx, nz) && !blockedAt(nx, nz)) { catGroup.position.x = nx; catGroup.position.z = nz; }
         catGroup.rotation.y = Math.atan2(dx, dz);
         playCatAnim('walk');
       } else {
@@ -1558,10 +1795,17 @@ function animate() {
       legendFish.rotation.y = -legendFish.userData.a;
       legendLight.intensity = 1.8 + Math.sin(elapsed * 3) * 0.8;
     }
-    // spot rings pulse
+    // spot rings pulse (+ zone disc + down-arrow)
     SPOTS.forEach((sp, i) => {
-      if (!sp.locked) { sp.ring.material.opacity = 0.6 + Math.sin(elapsed * 2.5 + i) * 0.3; sp.ring.scale.setScalar(1 + Math.sin(elapsed * 2.5 + i) * 0.06); }
-      else sp.ring.visible = false;
+      if (!sp.locked) {
+        sp.ring.material.opacity = 0.6 + Math.sin(elapsed * 2.5 + i) * 0.3;
+        sp.ring.scale.setScalar(1 + Math.sin(elapsed * 2.5 + i) * 0.06);
+        sp.zoneDisc.material.opacity = 0.10 + Math.sin(elapsed * 2.5 + i) * 0.05;
+        sp.arrow.position.y = 5.2 + Math.sin(elapsed * 2 + i) * 0.35;
+        sp.zoneDisc.visible = true; sp.arrow.visible = true;
+      } else {
+        sp.ring.visible = false; sp.zoneDisc.visible = false; sp.arrow.visible = false;
+      }
     });
     // ripples expand + fade
     for (let i = ripples.length - 1; i >= 0; i--) {
@@ -1606,6 +1850,43 @@ function animate() {
     }
     // fisherman faces the water while waiting
     if ((S.fishState === 'waiting' || S.fishState === 'bite') && fisherman) fisherman.rotation.y = 0;
+    // fishing rod: gripped in both hands while casting / waiting / biting.
+    // Aimed along the forearms (hands midpoint minus elbows midpoint) so
+    // it swings with the cast instead of pointing a fixed direction.
+    const fishing = (S.fishState === 'casting' || S.fishState === 'waiting' || S.fishState === 'bite');
+    if (fishing && fisherman && fishBones.LHand && fishBones.RHand && fishBones.LForeArm && fishBones.RForeArm) {
+      fishBones.LHand.getWorldPosition(_rodV1); fishBones.RHand.getWorldPosition(_rodV2);
+      const handMid = _rodV3.copy(_rodV1).add(_rodV2).multiplyScalar(0.5);
+      fishBones.LForeArm.getWorldPosition(_rodV1); fishBones.RForeArm.getWorldPosition(_rodV2);
+      const elbowMid = _rodV4.copy(_rodV1).add(_rodV2).multiplyScalar(0.5);
+      const dir = handMid.clone().sub(elbowMid);
+      dir.y += 0.25; dir.normalize();
+      rodGroup.position.copy(handMid).addScaledVector(dir, 0.55);
+      rodGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      rodGroup.visible = true;
+      const tip = handMid.clone().addScaledVector(dir, 1.75);
+      const end = bobber.visible ? bobber.position.clone() : tip.clone().add(new THREE.Vector3(0, -0.8, 0));
+      const pa = rodLineGeo.attributes.position.array;
+      pa[0] = tip.x; pa[1] = tip.y; pa[2] = tip.z; pa[3] = end.x; pa[4] = end.y; pa[5] = end.z;
+      rodLineGeo.attributes.position.needsUpdate = true;
+      rodLine.visible = true;
+    } else {
+      rodGroup.visible = false; rodLine.visible = false;
+    }
+    // cast prompt + distance hint: the old zone was small and silent, so
+    // Space presses at the dock did nothing visible
+    const inZone = !!S.currentSpot && S.fishState === 'idle';
+    $('cast-prompt').classList.toggle('hidden', !inZone);
+    if (S.fishState === 'idle' && !S.currentSpot) {
+      let best = null, bestD = Infinity;
+      for (const sp of SPOTS) {
+        if (sp.locked) continue;
+        const d = S.pos.distanceTo(sp.pos);
+        if (d < bestD) { bestD = d; best = sp; }
+      }
+      if (best && bestD < 14) $('hint').textContent = '🎣 The glowing ring is ' + bestD.toFixed(0) + ' m away — walk onto it, then press SPACE';
+      else $('hint').textContent = 'Walk to the glowing ring on the dock, then press SPACE to cast';
+    }
   }
   renderer.render(scene, camera);
 }
@@ -1614,7 +1895,19 @@ animate();
 /* ================================================================
    Self-test (?autotest=1): drives the real game loop headlessly
    ================================================================ */
-window.__PULAU__ = { S, CFG, say, get fisherman() { return fisherman; }, get headBone() { return headBone; }, get glbLoaded() { return glbLoaded; }, get glbError() { return glbError; }, get anims() { return Object.keys(anims); }, get catGroup() { return catGroup; }, get catHeadBone() { return catHeadBone; }, get catLoaded() { return catLoaded; }, get catError() { return catError; }, get catAnims() { return Object.keys(catAnims); }, get catMode() { return catMode; }, get camera() { return camera; },
+window.__PULAU__ = { S, CFG, say, get fisherman() { return fisherman; }, get headBone() { return headBone; }, get glbLoaded() { return glbLoaded; }, get glbError() { return glbError; }, get anims() { return Object.keys(anims); }, get catGroup() { return catGroup; }, get catHeadBone() { return catHeadBone; }, get catLoaded() { return catLoaded; }, get catError() { return catError; }, get catAnims() { return Object.keys(catAnims); }, get catMode() { return catMode; }, get camera() { return camera; }, get camTarget() { return camTarget; },
+  get poseBlend() { return poseBlend; }, get rodVisible() { return rodGroup.visible; },
+  // left upper-arm world direction (shoulder -> elbow): y < -0.7 means the
+  // arm hangs down (idle pose working); y ~ 0 means T-pose
+  armDir() {
+    if (!fisherman) return null;
+    let a = null, f = null;
+    fisherman.traverse((o) => { if (o.name === 'mixamorigLeftArm') a = o; if (o.name === 'mixamorigLeftForeArm') f = o; });
+    if (!a || !f) return null;
+    const pa = new THREE.Vector3(), pf = new THREE.Vector3();
+    a.getWorldPosition(pa); f.getWorldPosition(pf);
+    return pf.sub(pa).normalize().toArray();
+  },
   get seaweedCount() { return seaweeds.length; }, get foamCount() { return foamPatches.length; },
   get lighthouse() { return lighthouse; }, get sparkleCount() { return sparkleGeo.attributes.position.count; },
   get pineCount() { return pines.length; }, get dragonflyCount() { return dragonflies.length; },
@@ -1658,20 +1951,24 @@ async function autotest() {
     ok('dragonflies present', window.__PULAU__.dragonflyCount === 3, 'dragonflies=' + window.__PULAU__.dragonflyCount);
     ok('island grounded in the sea (sand ring + rock base, no floating underside)', window.__PULAU__.groundedIsland, '');    // dialogue: say() shows a bubble anchored above the speaker. The test
     // line queues behind any greeting/idle line already showing (the GLB
-    // wait can take ~50 s), so poll until it actually appears.
+    // wait can take ~50 s), so wait for the bubble to go idle first, then
+    // say the line and poll until it actually appears (a fixed 8 s window
+    // raced the queue and flaked once).
+    for (let i = 0; i < 30 && window.__PULAU__.sayState().visible; i++) await sleep(400);
     window.__PULAU__.say('Halo! Aku Pak Tua Pancing. Ayo mancing!');
     let st0 = null;
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 40; i++) {
       await sleep(400);
       st0 = window.__PULAU__.sayState();
       if (st0.visible && st0.talking && st0.text.indexOf('Pak Tua Pancing') >= 0) break;
     }
     ok('dialogue fisherman bubble shows', st0.visible && st0.talking && st0.text.indexOf('Pak Tua Pancing') >= 0, JSON.stringify(st0));
+    for (let i = 0; i < 30 && window.__PULAU__.sayState().visible; i++) await sleep(400);
     window.__PULAU__.say('Test line from the cat', 'cat');
     // the cat line is queued behind the fisherman line — poll until it is
     // actually showing (fixed waits race the line durations either way)
     let st1 = null;
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 40; i++) {
       await sleep(400);
       st1 = window.__PULAU__.sayState();
       if (st1.visible && st1.name.indexOf('Kucing') >= 0) break;
@@ -1682,6 +1979,18 @@ async function autotest() {
     await sleep(3500);
     S.keys['arrowup'] = false;
     ok('walk moves (3.5s hold)', Math.abs(S.pos.z - z0) > 0.5, 'dz=' + (S.pos.z - z0).toFixed(2) + ' (headless swiftshader runs at very low FPS, so distance is small — direction + movement are what matter)');
+    // idle pose: after stopping, the procedural pose must lower his arms
+    // (no idle clip in the GLB — bind pose is a T-pose). Arm direction y
+    // ~0 = T-pose, y < -0.7 = hanging down at his sides.
+    await sleep(6000);
+    const ad = window.__PULAU__.armDir();
+    ok('idle pose: arms hang down, not T-pose', !!ad && ad[1] < -0.7, 'armDir=[' + (ad || []).map((v) => v.toFixed(2)).join(',') + '] poseBlend=' + window.__PULAU__.poseBlend.toFixed(2));
+    // ring zone is forgiving (~5 m): standing 3.5 m from the ring still counts,
+    // and the "press SPACE" prompt shows
+    S.pos.set(0, 1.2, CFG.dockEndZ - 3.5); if (fisherman) fisherman.position.copy(S.pos);
+    for (let i = 0; i < 25 && !S.currentSpot; i++) await sleep(400);
+    ok('ring zone forgiving (3.5 m away still in zone)', !!S.currentSpot, S.currentSpot && S.currentSpot.name);
+    ok('cast prompt shows in zone', !$('cast-prompt').classList.contains('hidden'), '');
     // teleport to dock spot and cast
     S.pos.set(0, 1.2, CFG.dockEndZ - 1); if (fisherman) fisherman.position.copy(S.pos);
     await sleep(300);
@@ -1693,6 +2002,7 @@ async function autotest() {
     castLine();
     for (let i = 0; i < 12 && S.fishState !== 'waiting'; i++) await sleep(400);
     ok('cast -> waiting', S.fishState === 'waiting', S.fishState);
+    ok('3D rod visible while waiting', window.__PULAU__.rodVisible, '');
     // force a bite now
     S.biteAt = performance.now();
     for (let i = 0; i < 15 && S.fishState !== 'bite'; i++) await sleep(400);
@@ -1703,9 +2013,34 @@ async function autotest() {
     reelIn();
     ok('catch in green zone', S.fishCaught === c0 + 1, 'caught=' + S.fishCaught);
     ok('coins awarded', S.coins > 0, 'coins=' + S.coins);
+    // cat catch-up: teleport the fisherman far from the cat — she must
+    // teleport/follow back instead of being left far behind
+    S.pos.set(0, 1.2, -20); if (fisherman) fisherman.position.copy(S.pos);
+    await sleep(6000);
+    const cd = Math.hypot(S.pos.x - window.__PULAU__.catGroup.position.x, S.pos.z - window.__PULAU__.catGroup.position.z);
+    ok('cat catches up when >15 m behind', cd < 6, 'catDist=' + cd.toFixed(1));
+    // clock + phase agree (one time source): 15:50 must read SUNSET and the
+    // HUD clock must show it, 21:36 must read NIGHT
+    S.time = 0.66; updateSky(0.01);
+    ok('clock + phase agree (15:50 = SUNSET)', S.phase === '🌇 SUNSET' && $('clock-line').textContent.indexOf('15:5') === 0, S.phase + ' / ' + $('clock-line').textContent);
     // night + legendary visibility
     S.time = 0.9; updateSky(0.01);
     ok('night legendary visible', legendFish.visible === true, 'phase=' + S.phase);
+    ok('clock + phase agree (21:36 = NIGHT)', S.phase === '🌙 NIGHT' && $('clock-line').textContent.indexOf('21:3') === 0, S.phase + ' / ' + $('clock-line').textContent);
+    // camera must not end up inside the hut: fisherman west of the hut,
+    // facing away from it, so the camera's rest spot is inside the hut box.
+    // Snap the camera + look-at target to the pulled-in spot first (the
+    // headless frame rate is ~0.5 fps, so a cross-map lerp would not
+    // converge in the wait) — the collision code must then KEEP it on the
+    // fisherman's side instead of drifting it into the hut.
+    S.pos.set(-14, 1.2, -16); if (fisherman) fisherman.position.copy(S.pos);
+    S.heading = -Math.PI / 2;
+    window.__PULAU__.camera.position.set(-11.5, 4.5, -16);
+    window.__PULAU__.camTarget.set(-14, 3.2, -16);
+    await sleep(5000);
+    const cp = window.__PULAU__.camera.position;
+    const inHut = cp.x > -11.4 && cp.x < -4.6 && cp.y > 0.5 && cp.y < 8.5 && cp.z > -18.8 && cp.z < -13.2;
+    ok('camera stays out of the hut', !inHut && cp.x < -4.6, 'cam=(' + cp.x.toFixed(1) + ',' + cp.y.toFixed(1) + ',' + cp.z.toFixed(1) + ')');
     ok('no page errors', S.errors.length === 0, S.errors.join('; '));
   } catch (e) { log.push('FAIL exception — ' + (e && e.message)); }
   window.__PULAU_TEST__ = log;

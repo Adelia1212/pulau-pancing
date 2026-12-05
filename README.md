@@ -1,22 +1,27 @@
-# Pulau Pancing — Cozy Fishing on a Tropical Island
+# Pulau Pancing — Cozy Fishing on the Coast
 
 Z-Axis Awards 2026 Gaming entry (in progress — not submitted yet).
 
 ## What it is
-A cozy 3D fishing game on a tropical island in the sea at sunset. You play the Meshy Pro
-fisherman (Ultra 4K, rigged, Mixamo skeleton), walk the island and dock, cast
+A cozy 3D fishing game on coastal land (daratan pesisir) by the sea at sunset. You play the Meshy Pro
+fisherman (Ultra 4K, rigged, Mixamo skeleton), walk the shore and dock, cast
 your line, and catch fish — including the legendary glowing fish that only
 appears at night.
 
-## Setting change — grounded island, not floating (2026-12-05)
-Dell objected to the floating island: the game should be on land and sea.
-The island is now a **grounded coastal island in the sea**: grass top and
-dirt, a sand beach ring at the waterline, and a rock base that continues down
-below the sea surface (visible faintly through the semi-transparent water).
-The distant mini-islands are sea islets rising out of the water, and the
-dock posts reach down into the water. Nothing hangs in the air underneath —
-no floating underside, no void below. Title and all in-game text updated
-("Floating Island" → "Tropical Island").
+## Setting change — coastal land (2026-12-05)
+Dell objected to the old floating setting: the game should be on land and sea.
+The game is now on **coastal land (daratan pesisir) by the sea**: grass and
+dirt ground, a sand beach ring at the waterline, and a rock base that
+continues down below the sea surface (visible faintly through the
+semi-transparent water). The distant mini-islands are sea islets rising out
+of the water, and the dock posts reach down into the water. Nothing hangs in
+the air underneath — no floating underside, no void below.
+**Text sweep (2026-12-05):** all visible text says coastal land now — the
+title screen subtitle is "Memancing santai di daratan pesisir — bersama
+kucing putihmu", the page title is "Cozy Fishing on the Coast", and the old
+floating-island wording is gone from every visible string (a grep for it
+returns zero hits; test-pulau.js checks it). The game name "PULAU PANCING"
+itself is kept until Dell decides the exact new title.
 
 ## Files
 - `index.html` — the whole game (Three.js r160, local files only, no CDN)
@@ -102,9 +107,44 @@ pine-lake morning). All procedural Three.js, same warm style:
   view: sun, lighthouse, pines) and `screenshot-dock.png` (mauve sea, foam,
   cat on the dock).
 
+## Live-site bug fixes (2026-12-05, from a real-Chrome play-test)
+1. **T-pose idle + walking:** the GLB has no idle clip and its bind pose is a
+   T-pose, so he stood with his arms straight out whenever no clip played.
+   Fixed WITHOUT remodeling the GLB: a procedural idle pose (arm rotations
+   measured from the bind pose in headless Chrome) lowers his arms to his
+   sides with a slight elbow bend + breathing, blended in/out smoothly. The
+   Walking clip itself was verified to move the bones (headless probe), so
+   walking now shows a real stride; the idle T-pose was the main thing the
+   play-test saw between key taps.
+2. **Camera clipping through the hut/pines:** invisible colliders (hut box +
+   pine canopy cylinders) + a raycast from the fisherman to the camera pulls
+   the camera in front of whatever blocks the view. The player also can't
+   walk through the hut walls or pine trunks anymore.
+3. **Clock vs phase out of sync:** the HUD clock only updated when
+   updateHUD() ran, so it froze (e.g. 15:50) while the phase label kept
+   cycling. Now clock, time bar and phase all derive from the one time
+   source `S.time` via `phaseInfo()`, refreshed every frame in updateSky.
+   Phase boundaries are real hours (NIGHT 20:00–05:00, DAWN 05:00–07:00,
+   MORNING 07:00–14:00, SUNSET 14:00–17:30, DUSK 17:30–20:00).
+4. **Fishing couldn't be triggered:** the ring zone was small and silent.
+   Now the zone is ~5 m with a visible zone disc + a bobbing down-arrow, a
+   "🎣 Press SPACE to cast!" prompt appears inside the zone, and the hint
+   shows the distance to the ring while approaching.
+5. **Cat lagging behind:** her old top speed (4 m/s) was slower than his
+   walk (6.5 m/s). Follow speed now scales with distance (7–13 m/s, always
+   faster than his walk), she follows even when he stops, and teleports to
+   2 m behind him if she falls more than 15 m behind.
+6. **Boat floating above the water:** it sat at y=-2.0 while wave troughs
+   dip to -2.85. Now it sits at y=-2.7 just off the north-west shore and
+   rides the actual wave height, so the hull stays in the water.
+7. **Mitten hands (cheap fix, no GLB regen):** procedural leather fishing
+   gloves parented to each hand bone cover the fused-finger slab, and a 3D
+   fishing rod (with reel + line to the bobber) is gripped in both hands
+   while casting/waiting/biting, covering the palms at the most visible moment.
+
 ## Placeholders (to replace, not blockers)
-- **Island / hut / lanterns** — procedural Three.js geometry (clean,
-  warm sunset palette). The coastal island itself may be replaced by a Meshy model later.
+- **Coastal land / hut / lanterns** — procedural Three.js geometry (clean,
+  warm sunset palette). The coastal land itself may be replaced by a Meshy model later.
 - **Legendary fish** — procedural glowing fish mesh; a Meshy legendary-fish model
   can replace `legendFish` later.
 

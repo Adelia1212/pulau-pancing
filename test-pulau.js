@@ -85,12 +85,13 @@ check('lush bushes + shore rocks', html.includes('bushes') && html.includes('sho
 check('mist + dragonflies', html.includes('mists') && html.includes('dragonflies'));
 // ---- grounded coastal island (2026-12-05: Dell objected to a floating island) ----
 check('no "Floating Island" text anywhere', !/floating island/i.test(html));
+check('no "terapung" anywhere (visible text, comments, code)', !/terapung/i.test(html));
 check('no floating underside (no rockCone / magic crystals)', !html.includes('rockCone') && !html.includes('floats on magic') && !html.includes('crystalMat'));
 check('island grounded: sand beach ring at waterline', html.includes('sandRing') && html.includes('sandRing.position.y = -2.0'));
 check('island grounded: rock base into the sea', html.includes('seaBase') && html.includes('seaBase.position.y = -10.5'));
 check('distant islets sit in the sea, not floating', html.includes('Distant sea islets') && !html.includes('Distant mini floating islands'));
 check('dock posts reach into the water', html.includes('post.position.set(x, -0.5, z)'));
-check('title says Tropical Island', html.includes('Cozy Fishing on a Tropical Island'));
+check('title says Coastal (land, not an island)', html.includes('Cozy Fishing on the Coast'));
 check('cat follow/sit behavior', html.includes('playCatAnim') && html.includes("playCatAnim('sit')") && html.includes("playCatAnim('walk')"));
 check('autotest hook present', html.includes('autotest'));
 check('speech bubble DOM present', html.includes('id="speech-bubble"') && html.includes('id="speech-text"'));
@@ -98,6 +99,30 @@ check('dialogue lines defined', ['greeting', 'idle', 'cast', 'waiting', 'bite', 
 check('dialogue wired to events', html.includes('LINES.greeting') && html.includes('LINES.bite') && html.includes('LINES.catch') && html.includes('LINES.legendary'));
 check('head bone nod (mixamorigHead)', html.includes("mixamorigHead") && html.includes('headBone'));
 check('mouth cue in bubble', html.includes('speech-mouth') && html.includes('mouthTalk'));
+// ---- text sweep: coastal land (daratan pesisir), never a floating island ----
+// Dell's live title screen still showed "pulau terapung" because the old
+// build only changed the <title> tag. Every visible string must say
+// coastal land now; "terapung" must not appear anywhere at all.
+check('title tag says Coast, not Tropical Island', html.includes('Cozy Fishing on the Coast') && !html.includes('Tropical Island'));
+check('subtitle is coastal land wording (daratan pesisir)', html.includes('Memancing santai di daratan pesisir'));
+check('no "tropical island" in visible text', !/tropical island/i.test(html));
+check('description does not say "the island is yours"', !html.includes('the island is yours'));
+// ---- live-site bug fixes (2026-12-05, real-Chrome play-test) ----
+check('procedural idle pose (arms down, measured Eulers)', html.includes('IDLE_POSE') && html.includes('1.087') && html.includes('1.3709') && html.includes('poseBlend'));
+check('idle pose applied after mixer.update', html.includes('poseBlend') && html.includes('mixer.update(dt)'));
+check('camera collision (raycast + hut/pine colliders + push-out)', html.includes('camRaycaster') && html.includes('cameraObstacles') && html.includes('intersectObjects(cameraObstacles') && html.includes('pushOutOfColliders') && html.includes('DoubleSide'));
+check('player cannot walk through hut / pine trunks', html.includes('blockedAt') && html.includes("Math.abs(x + 8) < 3.4"));
+check('clock + phase from one time source (phaseInfo)', html.includes('phaseInfo') && html.includes('isNight() { return phaseInfo(S.time).night; }'));
+check('clock refreshed every frame in updateSky', html.includes("$('clock-line').textContent = clockText()"));
+check('fishing zone forgiving (~5 m) + zone disc + arrow', html.includes('radius: 5') && html.includes('zoneDisc') && html.includes('sp.arrow'));
+check('cast prompt element + shown in zone', html.includes('id="cast-prompt"') && html.includes("const inZone = !!S.currentSpot"));
+check('cat follows faster than walk + teleports when >15 m behind', html.includes('dist > 15') && html.includes('Math.min(13, Math.max(7, dist * 0.9))'));
+check('boat seated low in the water (y -2.7, rides waveHeight)', html.includes('distantBoat.position.set(-30, -2.7, -40)') && html.includes('waveHeight(distantBoat.position.x, distantBoat.position.z)'));
+check('fishing gloves on hand bones (mitten-hand fix)', html.includes('gloveMat') && html.includes('mitten') && html.includes('mixamorigLeftHandMiddle4'));
+check('3D rod gripped in both hands while fishing', html.includes('rodGroup') && html.includes('rodLine') && html.includes("S.fishState === 'casting'"));
+check('autotest covers idle pose / ring zone / rod / cat / clock / camera',
+  html.includes("idle pose: arms hang down") && html.includes('ring zone forgiving') && html.includes('3D rod visible while waiting') &&
+  html.includes('cat catches up when >15 m behind') && html.includes('clock + phase agree') && html.includes('camera stays out of the hut'));
 check('no external CDN scripts', !/src="https?:\/\//.test(html) && !html.includes('cdn.jsdelivr') && !html.includes('unpkg.com'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
