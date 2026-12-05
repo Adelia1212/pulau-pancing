@@ -539,10 +539,17 @@ let cloudMat = null;
    ungu-mauve (0xa86a96) dengan 2 gelombang searah yang datar. Sekarang:
    biru laut (0x1b6fa8) + 4 lapis gelombang arah/panjang/kecepatan berbeda
    (swell besar, swell kedua, chop, riak) — jadi permukaan bergulung
-   seperti laut beneran, bukan riak kotak. Total amplitudo maks ~0.85 m. */
+   seperti laut beneran, bukan riak kotak. Total amplitudo maks ~0.85 m.
+   v2 (2026-12-05, Dell benar — laut di layar tetap ungu walau warnanya
+   sudah biru di kode): penyebabnya KABUT. scene.fog (60–240 m) mewarnai
+   semua laut yang jauh dengan warna kabut (peach/oranye/ungu), jadi biru
+   airnya cuma kelihatan dalam radius 60 m dari kamera. Perbaikan: material
+   air pakai fog: false (matahari/bulan/bintang di game ini juga begitu)
+   supaya laut tetap biru sampai ke cakrawala, dan warna biru palet
+   diterangin supaya tetap kebaca biru di cahaya redup. */
 const waterGeo = new THREE.PlaneGeometry(500, 500, 96, 96);
 waterGeo.rotateX(-Math.PI / 2);
-const waterMat = new THREE.MeshPhongMaterial({ color: 0x1b6fa8, transparent: true, opacity: 0.85, shininess: 140, specular: 0xffc46b });
+const waterMat = new THREE.MeshPhongMaterial({ color: 0x1f7fc8, transparent: true, opacity: 0.85, shininess: 140, specular: 0xffc46b, fog: false });
 const water = new THREE.Mesh(waterGeo, waterMat);
 water.position.y = -2.2;
 scene.add(water);
@@ -1836,13 +1843,13 @@ function updateHUD() {
    Day / night cycle
    ================================================================ */
 const PALETTES = [
-  { t: 0.00, top: 0x0b1030, mid: 0x141a40, hor: 0x1a2350, sun: 0x223366, water: 0x141a3a, label: '🌙 NIGHT', fog: 0x0b1030 },
-  { t: 0.208, top: 0x4a2a7a, mid: 0xff8fa8, hor: 0xff9a5a, sun: 0xffb347, water: 0x3a6a9a, label: '🌅 DAWN', fog: 0xd88a6a },
-  { t: 0.292, top: 0x5a7ab8, mid: 0x9ab8d8, hor: 0xffd9a0, sun: 0xffe9a8, water: 0x2f7fc0, label: '☀️ MORNING', fog: 0x9fc3d8 },
-  { t: 0.583, top: 0x5a2a8c, mid: 0xe87a9e, hor: 0xff8a3d, sun: 0xffd94a, water: 0x1b6fa8, label: '🌇 SUNSET', fog: 0xff9a6a },
-  { t: 0.729, top: 0x2a1a5e, mid: 0x9a4a7e, hor: 0xc85a8c, sun: 0xff8c5a, water: 0x274b7a, label: '🌆 DUSK', fog: 0x7a4a7a },
-  { t: 0.833, top: 0x0b1030, mid: 0x141a40, hor: 0x2a1a4d, sun: 0x223366, water: 0x141a3a, label: '🌙 NIGHT', fog: 0x0b1030 },
-  { t: 1.00, top: 0x0b1030, mid: 0x141a40, hor: 0x1a2350, sun: 0x223366, water: 0x141a3a, label: '🌙 NIGHT', fog: 0x0b1030 }
+  { t: 0.00, top: 0x0b1030, mid: 0x141a40, hor: 0x1a2350, sun: 0x223366, water: 0x16365e, label: '🌙 NIGHT', fog: 0x0b1030 },
+  { t: 0.208, top: 0x4a2a7a, mid: 0xff8fa8, hor: 0xff9a5a, sun: 0xffb347, water: 0x4a8ec8, label: '🌅 DAWN', fog: 0xd88a6a },
+  { t: 0.292, top: 0x5a7ab8, mid: 0x9ab8d8, hor: 0xffd9a0, sun: 0xffe9a8, water: 0x2f8fd8, label: '☀️ MORNING', fog: 0x9fc3d8 },
+  { t: 0.583, top: 0x5a2a8c, mid: 0xe87a9e, hor: 0xff8a3d, sun: 0xffd94a, water: 0x1f7fc8, label: '🌇 SUNSET', fog: 0xff9a6a },
+  { t: 0.729, top: 0x2a1a5e, mid: 0x9a4a7e, hor: 0xc85a8c, sun: 0xff8c5a, water: 0x2a6cb8, label: '🌆 DUSK', fog: 0x7a4a7a },
+  { t: 0.833, top: 0x0b1030, mid: 0x141a40, hor: 0x2a1a4d, sun: 0x223366, water: 0x16365e, label: '🌙 NIGHT', fog: 0x0b1030 },
+  { t: 1.00, top: 0x0b1030, mid: 0x141a40, hor: 0x1a2350, sun: 0x223366, water: 0x16365e, label: '🌙 NIGHT', fog: 0x0b1030 }
 ];
 function clockText() {
   const h = Math.floor(S.time * 24), m = Math.floor((S.time * 24 - h) * 60);
@@ -1857,7 +1864,7 @@ function paletteAt(t) {
       return { top: mix(a.top, b.top), mid: mix(a.mid, b.mid), hor: mix(a.hor, b.hor), sun: mix(a.sun, b.sun), water: mix(a.water, b.water), fog: mix(a.fog, b.fog), label: a.label };
     }
   }
-  return { top: new THREE.Color(0x0b1030), mid: new THREE.Color(0x141a40), hor: new THREE.Color(0x1a2350), sun: new THREE.Color(0x223366), water: new THREE.Color(0x141a3a), fog: new THREE.Color(0x0b1030), label: '🌙 NIGHT' };
+  return { top: new THREE.Color(0x0b1030), mid: new THREE.Color(0x141a40), hor: new THREE.Color(0x1a2350), sun: new THREE.Color(0x223366), water: new THREE.Color(0x16365e), fog: new THREE.Color(0x0b1030), label: '🌙 NIGHT' };
 }
 function updateSky(dt) {
   S.time = (S.time + dt / CFG.dayLengthSec) % 1;
