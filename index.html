@@ -1207,11 +1207,12 @@ loader.load('./Meshy_AI_model_20261205_animate.glb', (gltf) => {
     // Head + neck are bowed FORWARD in the Meshy GLB's own bind pose
     // (verified 2026-12-05 from the file: head quat x=0.122 -> ~0.245 rad
     // ~14 deg, neck quat x=0.076 -> ~0.152 rad ~9 deg) — that is why Boy
-    // always looked like he was bowing. Straighten both here by storing a
-    // CORRECTED baseX, so the existing nod/reset code (which uses baseX)
-    // centres on an upright head. A small natural tilt is kept (~2-3 deg).
-    if (o.name === 'mixamorigHead' || (o.isBone && /Head$/.test(o.name))) { headBone = o; headBone.userData.baseX = o.rotation.x - 0.20; }
-    if (o.isBone && /Neck$/.test(o.name)) { neckBone = o; neckBone.userData.baseX = o.rotation.x - 0.12; }
+    // always looked like he was bowing. Dell wants him FULLY upright
+    // ("tegak"), so both base rotations are set to exactly 0 here — no
+    // leftover tilt at all. The existing nod/reset code (which uses baseX)
+    // then centres on a straight head and neck.
+    if (o.name === 'mixamorigHead' || (o.isBone && /Head$/.test(o.name))) { headBone = o; headBone.userData.baseX = 0; }
+    if (o.isBone && /Neck$/.test(o.name)) { neckBone = o; neckBone.userData.baseX = 0; }
   });
   // Normalize height to 1.7 m (Dell, 2026-12-05: 1.9 m was too big on
   // screen) — TWO passes. Pass 1: rough scale from the
@@ -1652,10 +1653,10 @@ function updateSpeech() {
   bubble.style.left = sx + 'px';
   bubble.style.top = sy + 'px';
   // head nod while talking (applied after mixer.update in the main loop).
-  // Gentle now (2026-12-05): the old nod was +-0.07 rad at ~1.8 nods/sec,
-  // which read as constant bowing forward/back. Now +-0.04 rad, ~1 nod/sec.
+  // Barely-there now (2026-12-05): Dell still saw nodding, so the nod is
+  // down to +-0.02 rad, very slow — just enough to show he is speaking.
   if (sayAnchor === 'fisherman' && headBone && performance.now() < talkUntil) {
-    headBone.rotation.x = headBone.userData.baseX + Math.sin(performance.now() / 170) * 0.04;
+    headBone.rotation.x = headBone.userData.baseX + Math.sin(performance.now() / 220) * 0.02;
   }
 }
 /* ONE time source: S.time (0..1 = one day). The clock, the phase label

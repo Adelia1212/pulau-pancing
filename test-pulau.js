@@ -99,10 +99,10 @@ check('speech bubble DOM present', html.includes('id="speech-bubble"') && html.i
 check('dialogue lines defined', ['greeting', 'idle', 'cast', 'waiting', 'bite', 'catch', 'miss', 'legendary', 'night', 'shop', 'cat'].every((k) => html.includes(k + ':')));
 check('dialogue wired to events', html.includes('LINES.greeting') && html.includes('LINES.bite') && html.includes('LINES.catch') && html.includes('LINES.legendary'));
 check('head bone nod (mixamorigHead)', html.includes("mixamorigHead") && html.includes('headBone'));
-check('head straightened: bind-pose forward tilt corrected (-0.20 rad)', html.includes('headBone.userData.baseX = o.rotation.x - 0.20'));
-check('neck straightened: bind-pose forward tilt corrected (-0.12 rad)', html.includes('neckBone') && html.includes('neckBone.userData.baseX = o.rotation.x - 0.12'));
+check('head fully upright: bind-pose forward tilt zeroed (baseX = 0)', html.includes('headBone.userData.baseX = 0;'));
+check('neck fully upright: bind-pose forward tilt zeroed (baseX = 0)', html.includes('neckBone') && html.includes('neckBone.userData.baseX = 0;'));
 check('neck held at straightened base every frame', html.includes('neckBone.rotation.x = neckBone.userData.baseX'));
-check('talking nod softened (0.04 rad, slower)', html.includes('Math.sin(performance.now() / 170) * 0.04') && !html.includes('Math.sin(performance.now() / 90) * 0.07'));
+check('talking nod barely-there (0.02 rad, very slow)', html.includes('Math.sin(performance.now() / 220) * 0.02') && !html.includes('Math.sin(performance.now() / 170) * 0.04') && !html.includes('Math.sin(performance.now() / 90) * 0.07'));
 check('mouth cue in bubble', html.includes('speech-mouth') && html.includes('mouthTalk'));
 // ---- text sweep: coastal land (daratan pesisir), never a floating island ----
 // Dell's live title screen still showed "pulau terapung" because the old
