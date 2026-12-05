@@ -125,6 +125,112 @@ check('autotest covers idle pose / ring zone / rod / cat / clock / camera',
   html.includes("idle pose: arms hang down") && html.includes('ring zone forgiving') && html.includes('3D rod visible while waiting') &&
   html.includes('cat catches up when >15 m behind') && html.includes('clock + phase agree') && html.includes('camera stays out of the hut'));
 check('no external CDN scripts', !/src="https?:\/\//.test(html) && !html.includes('cdn.jsdelivr') && !html.includes('unpkg.com'));
+// ---- movement direction (2026-12-05, LUMO formula) ----
+// The old code moved in WORLD axes (W = -Z, D = +X) while the camera sat
+// behind the player's heading, so the keys felt random/inverted whenever
+// he turned — the same bug class LUMO had. LUMO's fix: movement is
+// camera-relative from an independent camera yaw, character turns smoothly
+// toward the travel direction, camera sits behind the camera yaw.
+check('camera-relative movement (LUMO fwd/right from camYaw)',
+  html.includes('fwdX = -Math.sin(S.camYaw)') && html.includes('fwdZ = -Math.cos(S.camYaw)') &&
+  html.includes('rgtX = Math.cos(S.camYaw)') && html.includes('rgtZ = -Math.sin(S.camYaw)') &&
+  html.includes('mx = fwdX * iz + rgtX * ix') && html.includes('mz = fwdZ * iz + rgtZ * ix'));
+check('old world-axis movement gone', !html.includes('S.pos.x + ix * speed') && !html.includes('S.heading = Math.atan2(ix, iz)'));
+check('character turns smoothly toward travel direction (shortestAngle)',
+  html.includes('shortestAngle') && html.includes('shortestAngle(S.heading, Math.atan2(mx, mz))'));
+check('camera behind camera yaw, not player heading',
+  html.includes('S.pos.x + Math.sin(S.camYaw) * 8') && html.includes('S.pos.z + Math.cos(S.camYaw) * 8') &&
+  !html.includes('Math.sin(S.heading + Math.PI)'));
+check('camera yaw state exists (camYaw: 0)', html.includes('camYaw: 0'));
+check('mouse drag orbits camera yaw (LUMO sensitivity)',
+  html.includes("S.camYaw -= (e.clientX - lastPX) * 0.0022") && html.includes('pointerdown') && html.includes('pointermove'));
+check('no auto-orbit: camYaw only changes on drag',
+  (html.match(/S\.camYaw\s*[-+]=/g) || []).length === 1 && !html.includes('autoOrbit'));
+// Numeric simulation of the page's formula: W must walk away from the
+// camera, D screen-right, S toward the camera, A screen-left — at camYaw 0
+// (camera south, looking north) and at camYaw 90 deg (camera east).
+(function () {
+  function moveVec(camYaw, ix, iz) {
+    const fwdX = -Math.sin(camYaw), fwdZ = -Math.cos(camYaw);
+    const rgtX = Math.cos(camYaw), rgtZ = -Math.sin(camYaw);
+    let mx = fwdX * iz + rgtX * ix, mz = fwdZ * iz + rgtZ * ix;
+    const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }
+    return [mx, mz];
+  }
+  const close = (a, b) => Math.abs(a - b) < 1e-9;
+  const v = (camYaw, ix, iz, ex, ez, label) => {
+    const m = moveVec(camYaw, ix, iz);
+    check('direction: ' + label, close(m[0], ex) && close(m[1], ez), 'got (' + m[0].toFixed(2) + ',' + m[1].toFixed(2) + ') want (' + ex + ',' + ez + ')');
+  };
+  v(0, 0, 1, 0, -1, 'camYaw 0, W = camera forward (-Z)');
+  v(0, 0, -1, 0, 1, 'camYaw 0, S = camera back (+Z)');
+  v(0, 1, 0, 1, 0, 'camYaw 0, D = camera right (+X)');
+  v(0, -1, 0, -1, 0, 'camYaw 0, A = camera left (-X)');
+  v(Math.PI / 2, 0, 1, -1, 0, 'camYaw 90deg, W = camera forward (-X)');
+  v(Math.PI / 2, 0, -1, 1, 0, 'camYaw 90deg, S = camera back (+X)');
+  v(Math.PI / 2, 1, 0, 0, -1, 'camYaw 90deg, D = camera right (-Z)');
+  v(Math.PI / 2, -1, 0, 0, 1, 'camYaw 90deg, A = camera left (+Z)');
+  v(0, 1, 1, Math.SQRT1_2, -Math.SQRT1_2, 'camYaw 0, W+D diagonal normalized');
+})();
+// ---- touch controls drive the SAME code (PC + HP rule, Dell 2026-12-05) ----
+// The touch D-pad writes the same S.keys entries updateMovement reads, so
+// touch and keyboard share one movement path — the camera-relative fix
+// applies identically to both, and a fix must never break one platform.
+check('touch D-pad writes the same S.keys as keyboard (shared movement path)',
+  html.includes("const map = { up: 'arrowup', down: 'arrowdown', left: 'arrowleft', right: 'arrowright' }") &&
+  html.includes("b.addEventListener('touchstart'") && html.includes('S.keys[k] = true') &&
+  html.includes("b.addEventListener('touchend'") && html.includes('S.keys[k] = false'));
+check('touch CAST button fires the same action as Space',
+  html.includes("touch-cast") && html.includes("onAction()"));
+check('camera drag uses Pointer Events (mouse + touch), not mouse-only events',
+  html.includes("renderer.domElement.addEventListener('pointerdown'") &&
+  html.includes("renderer.domElement.addEventListener('pointermove'") &&
+  !/camYaw[^;]*(mousedown|mousemove)/.test(html));
+check('canvas touch-action none so touch drag reaches the orbit handler',
+  html.includes('#app canvas') && html.includes('touch-action:none'));
+(function () {
+  // Simulate the touch path: a touch button sets exactly the S.keys entry
+  // the keyboard sets — then the movement vector must be identical.
+  function moveVec(camYaw, ix, iz) {
+    const fwdX = -Math.sin(camYaw), fwdZ = -Math.cos(camYaw);
+    const rgtX = Math.cos(camYaw), rgtZ = -Math.sin(camYaw);
+    let mx = fwdX * iz + rgtX * ix, mz = fwdZ * iz + rgtZ * ix;
+    const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }
+    return [mx, mz];
+  }
+  const close = (a, b) => Math.abs(a - b) < 1e-9;
+  const touchKeys = (btn) => { // exactly what the D-pad touchstart does
+    const map = { up: 'arrowup', down: 'arrowdown', left: 'arrowleft', right: 'arrowright' };
+    const keys = {};
+    keys[map[btn]] = true;
+    return keys;
+  };
+  const ixIz = (keys) => {
+    let ix = 0, iz = 0;
+    if (keys['arrowup']) iz += 1;
+    if (keys['arrowdown']) iz -= 1;
+    if (keys['arrowleft']) ix -= 1;
+    if (keys['arrowright']) ix += 1;
+    return [ix, iz];
+  };
+  const keyVec = (camYaw, keys) => { const [ix, iz] = ixIz(keys); return moveVec(camYaw, ix, iz); };
+  const kb = (camYaw, k, ex, ez, label) => {
+    const keys = {}; keys[k] = true;
+    const m = keyVec(camYaw, keys);
+    check('touch = keyboard direction: ' + label, close(m[0], ex) && close(m[1], ez), 'got (' + m[0].toFixed(2) + ',' + m[1].toFixed(2) + ')');
+  };
+  kb(0, 'arrowup', 0, -1, 'touch UP = W, camYaw 0, forward (-Z)');
+  kb(0, 'arrowdown', 0, 1, 'touch DOWN = S, camYaw 0, back (+Z)');
+  kb(0, 'arrowright', 1, 0, 'touch RIGHT = D, camYaw 0, right (+X)');
+  kb(0, 'arrowleft', -1, 0, 'touch LEFT = A, camYaw 0, left (-X)');
+  kb(Math.PI / 2, 'arrowup', -1, 0, 'touch UP = W, camYaw 90deg, forward (-X)');
+  kb(Math.PI / 2, 'arrowright', 0, -1, 'touch RIGHT = D, camYaw 90deg, right (-Z)');
+  // two touch buttons at once (multi-touch diagonal) = keyboard W+D
+  const both = touchKeys('up'); both['arrowright'] = true;
+  const dm = keyVec(0, both);
+  check('touch multi-touch diagonal (UP+RIGHT) = keyboard W+D',
+    close(dm[0], Math.SQRT1_2) && close(dm[1], -Math.SQRT1_2), 'got (' + dm[0].toFixed(2) + ',' + dm[1].toFixed(2) + ')');
+})();
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

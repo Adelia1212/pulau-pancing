@@ -57,6 +57,12 @@ or deploy the folder as-is to GitHub Pages.
 
 - **WASD / Arrow keys** — walk (hold a key, he keeps walking), **Shift** — run
 - **Space** — cast at the glowing ring on the dock / reel in
+- **Mouse drag** — look around (orbits the camera)
+- **On HP (Android/iOS):** on-screen D-pad (▲▼◀▶) + 🎣 CAST button, drag on
+  the screen to look around. Touch and keyboard drive the SAME movement and
+  camera code (the D-pad writes the same `S.keys` the keyboard writes), so a
+  fix on one platform can never break the other — PC + HP is a standing rule
+  for all our games.
 - Wait for a bite, then press **Space** when the white marker is in the green zone
 - **U** — shop (rod upgrades, golden bait, second fishing spot), **T** — skip 1 hour,
   **M** — mute, **Esc / P** — pause
@@ -144,6 +150,17 @@ pine-lake morning). All procedural Three.js, same warm style:
    gloves parented to each hand bone cover the fused-finger slab, and a 3D
    fishing rod (with reel + line to the bobber) is gripped in both hands
    while casting/waiting/biting, covering the palms at the most visible moment.
+8. **Movement direction wrong (2026-12-05, same bug class as LUMO):** the
+   old code moved in WORLD axes (W = -Z, S = +Z, A = -X, D = +X) while the
+   camera sat behind the player's heading, so every turn swung the camera
+   and the keys felt random/inverted. Fixed with LUMO's proven formula:
+   movement is camera-relative from an independent camera yaw (`S.camYaw`,
+   0 at spawn = the opening view), the fisherman turns smoothly toward the
+   direction of travel (shortest-angle lerp), and the camera sits behind the
+   camera yaw — never behind the player's heading, never auto-orbiting.
+   Mouse drag on the canvas orbits the camera yaw (LUMO's sensitivity).
+   test-pulau.js now simulates every key at camYaw 0° and 90° and asserts
+   W = camera forward, D = camera right, etc.
 
 ## Placeholders (to replace, not blockers)
 - **Coastal land / hut / lanterns** — procedural Three.js geometry (clean,

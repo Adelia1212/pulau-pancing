@@ -9,7 +9,7 @@
   html, body { width:100%; height:100%; overflow:hidden; background:#1b1030;
     font-family:'Segoe UI', system-ui, -apple-system, sans-serif; color:#fff; }
   #app { position:fixed; inset:0; }
-  #app canvas { display:block; }
+  #app canvas { display:block; touch-action:none; /* touch drag must reach the pointer handlers (camera orbit) instead of being swallowed as a page scroll */ }
   .hidden { display:none !important; }
 
   /* ---------- Title screen ---------- */
@@ -274,6 +274,7 @@ const S = {
   currentSpot: null, currentFish: null,
   legendaryCaught: false, legendarySpawned: false,
   keys: {}, pos: new THREE.Vector3(0, 1.2, 6), heading: 0,
+  camYaw: 0, // independent camera yaw (LUMO) — movement + camera are relative to this, never to the player's facing
   moving: false, running: false,
   errors: []
 };
@@ -670,7 +671,7 @@ SPOTS.forEach((sp) => {
 });
 
 /* ---- Camera collision: colliders for the hut + pine canopies ----
-   The camera orbits 8 m behind the fisherman; without this it swings
+   The camera sits 8 m behind the independent camera yaw (LUMO); without this it swings
    straight through the hut roof and the pine canopies (the fisherman
    vanished from view twice in the live play-test). Two layers:
    (1) a raycast from the fisherman to the desired camera spot pulls the
@@ -1189,23 +1190,41 @@ function blockedAt(x, z) {
   for (const p of pines) { if (Math.hypot(x - p.position.x, z - p.position.z) < 0.9) return true; }
   return false;
 }
+function shortestAngle(a, b) { // smallest signed step from a to b, in [-PI, PI]
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
 function updateMovement(dt) {
   let ix = 0, iz = 0;
   const k = S.keys;
-  if (k['arrowup'] || k['w']) iz -= 1;
-  if (k['arrowdown'] || k['s']) iz += 1;
+  if (k['arrowup'] || k['w']) iz += 1;
+  if (k['arrowdown'] || k['s']) iz -= 1;
   if (k['arrowleft'] || k['a']) ix -= 1;
   if (k['arrowright'] || k['d']) ix += 1;
   S.moving = (ix !== 0 || iz !== 0);
   S.running = !!(k['shift']);
+  // Movement — LUMO's camera-relative formula (the old code moved in WORLD
+  // axes: W = -Z, S = +Z, A = -X, D = +X, while the camera sat behind the
+  // player's heading, so every turn swung the camera and the keys felt
+  // random/inverted — the same bug class LUMO had). Directions now come
+  // from the independent camera yaw: W always walks away from the camera,
+  // S walks toward it, D walks screen-right, A screen-left, no matter
+  // which way the fisherman is facing.
+  const fwdX = -Math.sin(S.camYaw), fwdZ = -Math.cos(S.camYaw);
+  const rgtX = Math.cos(S.camYaw), rgtZ = -Math.sin(S.camYaw);
+  let mx = fwdX * iz + rgtX * ix, mz = fwdZ * iz + rgtZ * ix;
+  const mlen = Math.hypot(mx, mz);
+  if (mlen > 1) { mx /= mlen; mz /= mlen; }
   if (S.moving && S.fishState === 'idle') {
-    const len = Math.hypot(ix, iz); ix /= len; iz /= len;
     const speed = (S.running ? CFG.runSpeed : CFG.walkSpeed) * dt;
-    const nx = S.pos.x + ix * speed, nz = S.pos.z + iz * speed;
+    const nx = S.pos.x + mx * speed, nz = S.pos.z + mz * speed;
     if (isOnIsland(nx, nz) && !blockedAt(nx, nz)) { S.pos.x = nx; S.pos.z = nz; }
     else if (isOnIsland(nx, S.pos.z) && !blockedAt(nx, S.pos.z)) { S.pos.x = nx; }
     else if (isOnIsland(S.pos.x, nz) && !blockedAt(S.pos.x, nz)) { S.pos.z = nz; }
-    S.heading = Math.atan2(ix, iz);
+    // turn to face the direction of travel, smoothed (LUMO) — never snap
+    S.heading += shortestAngle(S.heading, Math.atan2(mx, mz)) * Math.min(1, dt * 10);
     if (fisherman) {
       fisherman.position.copy(S.pos);
       fisherman.rotation.y = S.heading;
@@ -1218,11 +1237,13 @@ function updateMovement(dt) {
     fisherman.rotation.z = Math.sin(t * 1.4) * 0.015;
     fisherman.position.y = S.pos.y + Math.sin(t * 1.8) * 0.02;
   }
-  // camera follows behind (8 m back, 5 m up — framed for a 1.9 m hero,
-  // tilted up a touch so the low sunset sun stays in frame)
+  // camera sits behind the CAMERA yaw (LUMO), 8 m back, 5 m up — framed for
+  // a 1.9 m hero, tilted up a touch so the low sunset sun stays in frame.
+  // It no longer swings around every time the fisherman turns, and there is
+  // NO auto-orbit: it only moves when the player moves or drags to look.
   const camPos = new THREE.Vector3(
-    S.pos.x + Math.sin(S.heading + Math.PI) * 8, 5,
-    S.pos.z + Math.cos(S.heading + Math.PI) * 8);
+    S.pos.x + Math.sin(S.camYaw) * 8, 5,
+    S.pos.z + Math.cos(S.camYaw) * 8);
   camTarget.lerp(new THREE.Vector3(S.pos.x, 3.2, S.pos.z), 1 - Math.pow(0.001, dt));
   // camera collision: if the hut or a pine canopy blocks the line from the
   // fisherman to the camera, pull the camera in front of the obstacle
@@ -1636,6 +1657,22 @@ window.addEventListener('keydown', (e) => {
   if (k === 't') { S.time = (S.time + 1 / 24) % 1; toast('Time skipped +1 hour — now ' + clockText()); }
 });
 window.addEventListener('keyup', (e) => { S.keys[e.key.toLowerCase()] = false; });
+// Camera orbit — drag on the canvas to look around (LUMO: right-mouse drag;
+// here any button works, since the canvas has no other pointer use). The
+// drag orbits the independent camera yaw only: it never moves the player,
+// never auto-drifts, and the HUD buttons are separate DOM elements so a
+// drag starting on one never reaches the canvas.
+let camDragging = false, lastPX = 0;
+renderer.domElement.addEventListener('pointerdown', (e) => { camDragging = true; lastPX = e.clientX; try { renderer.domElement.setPointerCapture(e.pointerId); } catch (err) {} });
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (!camDragging) return;
+  S.camYaw -= (e.clientX - lastPX) * 0.0022; // LUMO's drag sensitivity
+  lastPX = e.clientX;
+});
+const endCamDrag = () => { camDragging = false; };
+renderer.domElement.addEventListener('pointerup', endCamDrag);
+renderer.domElement.addEventListener('pointercancel', endCamDrag);
+renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 function onAction() {
   if (!S.started || S.paused) return;
   if ($('shop').classList.contains('hidden') === false) return;
@@ -1976,9 +2013,15 @@ async function autotest() {
     ok('dialogue cat bubble works', st1.visible && st1.name.indexOf('Kucing') >= 0, JSON.stringify(st1));
     const z0 = S.pos.z;
     S.keys['arrowup'] = true;
-    await sleep(3500);
+    // Direction is the point of this check (LUMO fix): at camYaw 0,
+    // arrowup/W must walk camera-forward, i.e. -Z. Headless swiftshader
+    // runs at ~0.5 fps and dt is clamped to 0.05 s/frame, so a fixed 3.5 s
+    // hold may only render ONE frame (0.33 m) — the old fixed threshold
+    // flaked for that reason. Poll up to 12 s for enough frames instead.
+    let dz = 0;
+    for (let i = 0; i < 24; i++) { await sleep(500); dz = S.pos.z - z0; if (Math.abs(dz) > 0.5) break; }
     S.keys['arrowup'] = false;
-    ok('walk moves (3.5s hold)', Math.abs(S.pos.z - z0) > 0.5, 'dz=' + (S.pos.z - z0).toFixed(2) + ' (headless swiftshader runs at very low FPS, so distance is small — direction + movement are what matter)');
+    ok('walk moves forward (arrowup, camYaw 0 -> -Z)', Math.abs(dz) > 0.5 && dz < 0, 'dz=' + dz.toFixed(2) + ' (headless swiftshader runs at very low FPS, so the test polls up to 12 s for enough frames)');
     // idle pose: after stopping, the procedural pose must lower his arms
     // (no idle clip in the GLB — bind pose is a T-pose). Arm direction y
     // ~0 = T-pose, y < -0.7 = hanging down at his sides.
@@ -2028,13 +2071,14 @@ async function autotest() {
     ok('night legendary visible', legendFish.visible === true, 'phase=' + S.phase);
     ok('clock + phase agree (21:36 = NIGHT)', S.phase === '🌙 NIGHT' && $('clock-line').textContent.indexOf('21:3') === 0, S.phase + ' / ' + $('clock-line').textContent);
     // camera must not end up inside the hut: fisherman west of the hut,
-    // facing away from it, so the camera's rest spot is inside the hut box.
+    // camera yaw turned so the camera's rest spot lands INSIDE the hut box
+    // (camYaw = PI/2 puts it 8 m east of him, at x=-6, inside the hut).
     // Snap the camera + look-at target to the pulled-in spot first (the
     // headless frame rate is ~0.5 fps, so a cross-map lerp would not
     // converge in the wait) — the collision code must then KEEP it on the
     // fisherman's side instead of drifting it into the hut.
     S.pos.set(-14, 1.2, -16); if (fisherman) fisherman.position.copy(S.pos);
-    S.heading = -Math.PI / 2;
+    S.camYaw = Math.PI / 2;
     window.__PULAU__.camera.position.set(-11.5, 4.5, -16);
     window.__PULAU__.camTarget.set(-14, 3.2, -16);
     await sleep(5000);
