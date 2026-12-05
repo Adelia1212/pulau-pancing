@@ -31,6 +31,7 @@ the characters in the game, not the title); the GitHub repo stays
 - **Camera NEVER auto-zooms:** the old raycast pulled the camera in whenever a pine canopy blocked the view, so it zoomed on its own every time he walked under a tree. That pull-in is gone. The zoom the player chose (default 12 m, wheel / `+` / `-` / pinch 8–18 m) is kept exactly; a blocked view is dodged by swinging the camera around the player (same distance) or, if no swing clears it, by lifting it above the obstacle. Canopies never trigger anything — only solid trunks and hut walls count.
 - **Everything solid:** one obstacle list (hut, pine trunks, shore rocks, dock posts, lantern poles, lighthouse rock, boat hull) blocks the fisherman AND the cat. Bushes and flowers stay walkable. When a move is blocked he **slides** along the obstacle's tangent instead of stopping dead — the character goes around rocks and trees like a real person would.
 - **Sizes:** fisherman 1.7 m (was 1.9 m), cat +15% (head ~0.44 m above paws).
+- **Catch showcase (Dell, 2026-12-05):** a catch no longer banks instantly — the game freezes on a showcase where the fish is shown BIG and CLEAR as a procedural 3D fish (ellipsoid body + tail fin + dorsal fin + eyes, coloured by species, legendary glows gold) spinning slowly on its own canvas, with name, rarity and coins below. It stays frozen until the player taps **"🎣 Simpan ke Keranjang"** — no auto-continue, no timeout. The small emoji stays only inside the reel bar. Green zone +15% longer (0.22 → 0.253, rod upgrades still +8% per level on top) because Dell found the reel too hard.
 
 ## Files
 - `index.html` — the whole game (Three.js r160, local files only, no CDN)
@@ -75,7 +76,7 @@ or deploy the folder as-is to GitHub Pages.
   **M** — mute, **Esc / P** — pause
 
 ## Game loop
-Cast → wait → bite → Stardew reel (hold to keep the fish in the green zone) → catch → coins → upgrades → rarer fish.
+Cast → wait → bite → Stardew reel (hold to keep the fish in the green zone) → catch showcase (big 3D fish, tap "Simpan ke Keranjang" to bank it) → coins → upgrades → rarer fish.
 Night brings the **Ikan Cahaya** (legendary glowing fish, 500 coins). Catching it
 shows the golden Legendary banner and is saved as your best catch.
 

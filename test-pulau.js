@@ -478,9 +478,9 @@ check('fish swims on its own and bounces at the bar ends',
   html.includes('if (S.reelFishPos > 1) { S.reelFishPos = 1; S.reelFishDir = -1; }'));
 check('legendary fish darts (sudden jumps on direction change)',
   html.includes('S.reelDart') && html.includes('(Math.random() - 0.5) * 0.3'));
-check('autotest reels by holding (real hold path, not a shortcut)',
-  html.includes('reel UI shows (Stardew vertical bar)') && html.includes('catch by holding in the zone') &&
-  html.includes('S.reelHeld = true') && html.includes('S.reelProgress = 0.95'));
+check('autotest reels by holding, then saves via the showcase button (real hold path, not a shortcut)',
+  html.includes('reel UI shows (Stardew vertical bar)') && html.includes('catch opens the showcase') &&
+  html.includes("catch-save-btn').click()") && html.includes('S.reelHeld = true') && html.includes('S.reelProgress = 0.95'));
 (function () {
   const reel = CFG.reel;
   const close = (a, b) => Math.abs(a - b) < 1e-9;
@@ -590,6 +590,74 @@ check('old straight chord line gone',
   const last = lineArcPoint(1, tip, end);
   check('line arc: ends exactly at the bobber', last.x === end.x && last.y === end.y && last.z === end.z, JSON.stringify(last));
 })();
+
+// ---- Catch showcase + "Simpan ke Keranjang" (2026-12-05, Dell) ----
+// A catch used to bank the fish instantly and keep fishing. Now the game
+// FREEZES on a showcase until the player taps "Simpan ke Keranjang" — no
+// auto-continue, no timeout. The showcase fish is a BIG clear 3D fish
+// (procedural: ellipsoid body + tail fin + dorsal fin + eyes, coloured by
+// species) spinning slowly on its own canvas — not a tiny icon. The small
+// emoji stays only inside the reel bar. And the green zone is a little
+// longer (+15%) because Dell found it too hard.
+check('catch showcase markup present (3D canvas, name, rarity, coins, save button)',
+  html.includes('id="catch-show"') && html.includes('id="catch-fish-canvas"') &&
+  html.includes('id="catch-fish-name"') && html.includes('id="catch-fish-rarity"') &&
+  html.includes('id="catch-fish-coins"') && html.includes('id="catch-save-btn"') &&
+  html.includes('Simpan ke Keranjang'));
+check('showcase is an overlay panel (same style as shop/legendary)',
+  html.includes('id="catch-show" class="overlay hidden"') && html.includes('id="catch-panel"'));
+check('showcase fish is procedural 3D (ellipsoid body + tail fin + dorsal fin + eyes, coloured by species)',
+  html.includes('function makeShowcaseFish(color, size, emissive)') &&
+  html.includes('new THREE.SphereGeometry(0.5, 24, 18)') && // ellipsoid body
+  html.includes('body.scale.set(1.9, 0.62, 0.45)') &&
+  html.includes('tail.position.x = -1.25') && // tail fin
+  html.includes('dorsal.position.set(-0.1, 0.32, 0)') && // dorsal fin
+  html.includes('eL.position.set(0.62, 0.1, 0.2)') && html.includes('eR.position.set(0.62, 0.1, -0.2)'));
+check('showcase fish has its own renderer/scene/camera on the panel canvas (360x220)',
+  html.includes('id="catch-fish-canvas" width="360" height="220"') &&
+  html.includes('new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })') &&
+  html.includes('new THREE.PerspectiveCamera(45, 360 / 220, 0.1, 50)'));
+check('showCatch builds the 3D fish from the caught species (colour + legendary glow)',
+  html.includes('showShowcaseFish(f);') && html.includes("showcaseFish = makeShowcaseFish(f.color, 1.5, f.legendary ? 0xffc400 : 0);"));
+check('showcase fish spins slowly while the showcase is open (rendered in the main loop)',
+  html.includes("if (S.fishState === 'caught' && showcaseFish && showcaseRenderer)") &&
+  html.includes('showcaseFish.rotation.y += dt * 0.6') &&
+  html.includes('showcaseRenderer.render(showcaseScene, showcaseCamera);'));
+(function () {
+  // Numeric check that the showcase fish renders LARGE: unit-scale length
+  // 2.575 (body -0.95..0.95 + tail tip -1.625) times size 1.5 = 3.86 world
+  // units. Camera at z=4.2, fov 45, canvas aspect 360/220 -> visible width
+  // 2*4.2*tan(22.5°)*1.636 ≈ 5.69. Fill ≈ 68% of the canvas width — big.
+  const fishLen = 2.575 * 1.5;
+  const visW = 2 * 4.2 * Math.tan(22.5 * Math.PI / 180) * (360 / 220);
+  const fill = fishLen / visW;
+  check('showcase fish renders large (fills ~68% of the canvas width, not a tiny icon)',
+    fill > 0.5 && fill < 0.85, 'fill=' + (fill * 100).toFixed(0) + '% (fish ' + fishLen.toFixed(2) + ' of ' + visW.toFixed(2) + ' visible)');
+})();
+check('catch freezes on showcase: new fishState "caught", showCatch stores the fish without banking it',
+  html.includes('bite | caught') && html.includes('function showCatch()') &&
+  html.includes("S.fishState = 'caught'") && html.includes('S.caughtFish = f; S.caughtCoins = coins;') &&
+  html.includes("$('catch-show').classList.remove('hidden')"));
+check('reel win opens the showcase instead of banking instantly (old catchFish gone)',
+  html.includes('showCatch();') && !html.includes('catchFish'));
+check('only the save button banks the fish (saveCatch guards on caught state)',
+  html.includes('function saveCatch()') && html.includes("if (S.fishState !== 'caught' || !S.caughtFish) return;") &&
+  html.includes('S.coins += coins; S.fishCaught++;') && html.includes("S.fishState = 'idle';") &&
+  html.includes("$('catch-save-btn').onclick = () => saveCatch();"));
+check('save button hides the showcase and resumes fishing',
+  html.includes("$('catch-show').classList.add('hidden')"));
+check('showCatch has no auto-continue (never calls saveCatch, never hides its own panel)',
+  (() => {
+    const i = html.indexOf('function showCatch()');
+    const j = html.indexOf('function saveCatch()');
+    const body = html.slice(i, j);
+    return !body.includes('saveCatch();') && !body.includes("catch-show').classList.add('hidden')");
+  })());
+check('green zone ~15% longer than the old 0.22 (Dell: too hard, add just a little)',
+  Math.abs(CFG.greenBase - 0.22 * 1.15) < 0.001, 'greenBase=' + CFG.greenBase);
+check('rod upgrades still widen the zone on top of the new base (+8% per level)',
+  CFG.greenPerRod === 0.08 && Math.abs((CFG.greenBase + 2 * CFG.greenPerRod) - (0.22 * 1.15 + 0.16)) < 0.001,
+  'Lv3 zone=' + (CFG.greenBase + 2 * CFG.greenPerRod).toFixed(3));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -110,6 +110,21 @@
     background:linear-gradient(180deg,#ffd94a,#ffb347); }
   #reel-sub { margin-top:8px; font-size:13px; font-weight:700; text-shadow:0 1px 3px #000; }
 
+  /* ---------- Catch showcase (Dell, 2026-12-05) ---------- */
+  /* After a catch the fish is shown off to the camera — big icon, name,
+     rarity, coins — and the game stays frozen on this screen until the
+     player taps "Simpan ke Keranjang". No auto-continue, no timeout. */
+  #catch-panel { text-align:center; }
+  #catch-panel.legendary { border-color:#ffd94a; box-shadow:0 0 60px rgba(255,215,0,.5); }
+  /* the showcase fish is a BIG clear 3D fish on its own canvas (Dell:
+     not a tiny icon) — the small emoji stays only inside the reel bar */
+  #catch-fish-canvas { width:100%; max-width:360px; height:220px; display:block; margin:0 auto;
+    border-radius:14px; background:radial-gradient(ellipse at 50% 40%, #1d4e6e 0%, #0a2438 70%, #061423 100%); }
+  #catch-fish-name { font-size:30px; color:#ffd94a; margin:6px 0 2px; }
+  #catch-fish-rarity { font-size:16px; font-weight:900; letter-spacing:2px; color:#a5f2b8; margin-bottom:2px; }
+  #catch-fish-coins { font-size:18px; font-weight:900; color:#fff; margin-bottom:16px; }
+  #catch-save-btn { font-size:20px; padding:14px 26px; }
+
   /* ---------- Overlays: shop / pause / legendary ---------- */
   .overlay { position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center;
     background:rgba(8,4,20,.72); }
@@ -224,6 +239,16 @@
   </div>
 </div>
 
+<div id="catch-show" class="overlay hidden">
+  <div class="panel" id="catch-panel">
+    <canvas id="catch-fish-canvas" width="360" height="220"></canvas>
+    <h2 id="catch-fish-name">Ikan Koi</h2>
+    <p id="catch-fish-rarity">🐟 Common</p>
+    <p id="catch-fish-coins">+10 coins</p>
+    <button class="close-btn" id="catch-save-btn">🎣 Simpan ke Keranjang</button>
+  </div>
+</div>
+
 <div id="touch">
   <div class="row">
     <div class="pad">
@@ -270,7 +295,7 @@ const CFG = {
     rare:      { speed: 0.50, changeSec: 0.8,  dart: 0.12 },
     legendary: { speed: 0.75, changeSec: 0.45, dart: 0.30 }
   },
-  greenBase: 0.22,
+  greenBase: 0.253, // +15% longer than the old 0.22 (Dell tried it — too hard, "tambahkan sedikit aja panjangnya")
   greenPerRod: 0.08,
   fish: [
     { name: 'Ikan Koi',    icon: '🐟', weightDay: 30, weightNight: 18, coins: 10,  color: 0xff8c42, size: 0.55, rare: false },
@@ -307,8 +332,9 @@ const S = {
   rodLevel: 1, hasBait: false, spot2: false,
   time: CFG.startTime,           // 0..1 fraction of a day
   phase: 'SUNSET',
-  fishState: 'idle',             // idle | casting | waiting | bite
+  fishState: 'idle',             // idle | casting | waiting | bite | caught
   biteAt: 0, biteDeadline: 0,
+  caughtFish: null, caughtCoins: 0, caughtMult: 1, // fish on the showcase — banked only by "Simpan ke Keranjang"
   // Stardew reel state: the fish icon swims on its own (reelFishPos 0..1,
   // bottom of the bar = 0), the player moves the green zone (reelZonePos
   // = bottom of the zone, height = greenWidth), progress fills in-zone.
@@ -926,6 +952,51 @@ function makeFishMesh(color, size, emissive) {
   const tail = new THREE.Mesh(new THREE.ConeGeometry(0.3 * size, 0.5 * size, 4), m);
   tail.rotation.z = Math.PI / 2; tail.position.x = -0.7 * size; tail.scale.set(1, 1, 0.3); g.add(tail);
   return g;
+}
+// Catch-showcase fish (Dell, 2026-12-05): the caught fish must be shown
+// BIG and CLEAR — a proper 3D fish, not a tiny icon. Procedural Three.js
+// (no Meshy generation for this): ellipsoid body + tail fin + dorsal fin
+// + eyes, coloured by the fish's species (legendary glows gold). Built at
+// unit scale (2.575 long) then scaled — at size 1.5 it fills ~68% of the
+// showcase canvas width, so it reads large on any screen.
+function makeShowcaseFish(color, size, emissive) {
+  const g = new THREE.Group();
+  const m = new THREE.MeshLambertMaterial({ color, emissive: emissive || 0x000000, emissiveIntensity: emissive ? 0.9 : 0 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.5, 24, 18), m);
+  body.scale.set(1.9, 0.62, 0.45); g.add(body); // ellipsoid body
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.75, 4), m);
+  tail.rotation.z = Math.PI / 2; tail.position.x = -1.25; tail.scale.set(1, 1, 0.28); g.add(tail); // tail fin
+  const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.5, 4), m);
+  dorsal.position.set(-0.1, 0.32, 0); dorsal.scale.set(1, 1, 0.25); g.add(dorsal); // dorsal fin
+  const eyeM = new THREE.MeshBasicMaterial({ color: 0x111111 });
+  const eyeGeo = new THREE.SphereGeometry(0.07, 10, 8);
+  const eL = new THREE.Mesh(eyeGeo, eyeM); eL.position.set(0.62, 0.1, 0.2); g.add(eL);
+  const eR = new THREE.Mesh(eyeGeo, eyeM); eR.position.set(0.62, 0.1, -0.2); g.add(eR);
+  g.scale.setScalar(size);
+  return g;
+}
+// The showcase has its own small renderer/scene/camera drawing into the
+// panel canvas, so the big fish spins there while the game is frozen.
+let showcaseRenderer = null, showcaseScene = null, showcaseCamera = null, showcaseFish = null;
+function initShowcase() {
+  if (showcaseRenderer) return;
+  const canvas = $('catch-fish-canvas');
+  showcaseRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  showcaseRenderer.setSize(360, 220, false);
+  showcaseScene = new THREE.Scene();
+  showcaseCamera = new THREE.PerspectiveCamera(45, 360 / 220, 0.1, 50);
+  showcaseCamera.position.set(0, 0.4, 4.2);
+  showcaseCamera.lookAt(0, 0, 0);
+  showcaseScene.add(new THREE.AmbientLight(0xffffff, 0.9));
+  const key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(2, 3, 4); showcaseScene.add(key);
+  const rim = new THREE.DirectionalLight(0x88aaff, 0.7); rim.position.set(-3, 1, -2); showcaseScene.add(rim);
+}
+function showShowcaseFish(f) {
+  initShowcase();
+  if (showcaseFish) showcaseScene.remove(showcaseFish);
+  showcaseFish = makeShowcaseFish(f.color, 1.5, f.legendary ? 0xffc400 : 0);
+  showcaseFish.rotation.y = -0.5; // slight angle so the body reads in 3D
+  showcaseScene.add(showcaseFish);
 }
 for (let i = 0; i < 10; i++) {
   const f = makeFishMesh([0xff8c42, 0xffd94a, 0xff5a8a, 0xff5a7a, 0xff7a5a][i % 5], 0.8 + Math.random() * 0.5);
@@ -1657,14 +1728,17 @@ function reelIn() {
     return;
   }
 }
-function catchFish() {
+function showCatch() {
+  // The reel is won — FREEZE on the catch showcase until the player taps
+  // "Simpan ke Keranjang". No auto-continue, no timeout: the fish stays
+  // on screen, shown off to the camera, until it is saved (Dell, 2026-12-05).
+  // Nothing is banked here — coins / fish count only move in saveCatch().
   const f = S.currentFish || pickFish();
   const mult = S.currentSpot && S.currentSpot.id === 'rock' ? 1.5 : 1;
   const coins = Math.round(f.coins * mult);
-  S.coins += coins; S.fishCaught++;
-  S.fishState = 'idle';
-  $('hint').textContent = 'Walk to the glowing ring on the dock, then press SPACE to cast';
-  // leaping fish arc from the bobber to the player
+  S.caughtFish = f; S.caughtCoins = coins; S.caughtMult = mult;
+  S.fishState = 'caught';
+  // leaping fish arc from the bobber to the player (behind the overlay)
   const leap = makeFishMesh(f.color, f.size * 1.4, f.legendary ? 0xffc400 : 0);
   leap.position.copy(bobber.position); scene.add(leap);
   const start = performance.now(), from = bobber.position.clone(), to = S.pos.clone().setY(2.2);
@@ -1677,8 +1751,29 @@ function catchFish() {
   };
   arc();
   spawnRipple(bobber.position.x, bobber.position.z, 0xffd94a);
-  sfx.catch(); setTimeout(sfx.coin, 350);
+  sfx.catch();
   if (Math.random() < 0.5) setTimeout(sfx.meow, 700);
+  // the showcase itself: big 3D fish (spinning on its own canvas), name,
+  // rarity, coins — the small emoji stays only inside the reel bar
+  showShowcaseFish(f);
+  $('catch-fish-name').textContent = f.name;
+  $('catch-fish-rarity').textContent = f.legendary ? '✨ LEGENDARY' : f.rare ? '⭐ Rare' : '🐟 Common';
+  $('catch-fish-coins').textContent = '+' + coins + ' coins' + (mult > 1 ? ' (West Rock bonus!)' : '');
+  $('catch-panel').classList.toggle('legendary', !!f.legendary);
+  $('catch-show').classList.remove('hidden');
+  $('hint').textContent = '🎣 ' + f.name + ' caught! Save it to your basket to keep fishing!';
+}
+function saveCatch() {
+  // Only the "Simpan ke Keranjang" button gets here — this is what banks
+  // the fish and resumes fishing.
+  if (S.fishState !== 'caught' || !S.caughtFish) return;
+  const f = S.caughtFish, coins = S.caughtCoins, mult = S.caughtMult || 1;
+  S.coins += coins; S.fishCaught++;
+  S.caughtFish = null; S.caughtCoins = 0; S.caughtMult = 1;
+  S.fishState = 'idle';
+  $('catch-show').classList.add('hidden');
+  $('hint').textContent = 'Walk to the glowing ring on the dock, then press SPACE to cast';
+  sfx.coin();
   if (!S.bestCatch || coins > S.bestCatch.coins) {
     S.bestCatch = { name: f.name, coins };
     try { localStorage.setItem('pulau-best', JSON.stringify(S.bestCatch)); } catch (e) {}
@@ -1916,6 +2011,7 @@ function onAction() {
   if (S.fishState === 'idle') castLine();
   else if (S.fishState === 'waiting') reelIn();
   // 'bite': the Stardew reel runs on HOLD — a press does nothing here.
+  // 'caught': only the "Simpan ke Keranjang" button resumes fishing.
 }
 function toggleMute() {
   S.muted = !S.muted;
@@ -1937,6 +2033,7 @@ $('shop-close').onclick = () => toggleShop();
 $('mute-btn').onclick = () => toggleMute();
 $('pause-close').onclick = () => togglePause();
 $('legendary-close').onclick = () => $('legendary').classList.add('hidden');
+$('catch-save-btn').onclick = () => saveCatch();
 document.querySelectorAll('#touch .tbtn').forEach((b) => {
   const map = { up: 'arrowup', down: 'arrowdown', left: 'arrowleft', right: 'arrowright' };
   const k = map[b.dataset.k];
@@ -2157,7 +2254,7 @@ function animate() {
       if (S.reelProgress >= 1) {
         $('reel-wrap').classList.add('hidden');
         bobber.visible = false;
-        catchFish();
+        showCatch();
       } else if (S.reelProgress <= 0 || now >= S.biteDeadline) {
         $('reel-wrap').classList.add('hidden');
         bobber.visible = false; S.fishState = 'idle';
@@ -2212,6 +2309,13 @@ function animate() {
       if (best && bestD < 14) $('hint').textContent = '🎣 The glowing ring is ' + bestD.toFixed(0) + ' m away — walk onto it, then press SPACE';
       else $('hint').textContent = 'Walk to the glowing ring on the dock, then press SPACE to cast';
     }
+  }
+  // catch showcase fish: slow spin while the showcase is open (the game
+  // itself is frozen on 'caught' until the save button is clicked)
+  if (S.fishState === 'caught' && showcaseFish && showcaseRenderer) {
+    showcaseFish.rotation.y += dt * 0.6;
+    showcaseFish.position.y = Math.sin(elapsed * 1.5) * 0.08;
+    showcaseRenderer.render(showcaseScene, showcaseCamera);
   }
   renderer.render(scene, camera);
 }
@@ -2370,7 +2474,9 @@ async function autotest() {
     S.reelHeld = true;
     for (let i = 0; i < 30 && S.fishState === 'bite'; i++) await sleep(500);
     S.reelHeld = false;
-    ok('catch by holding in the zone', S.fishCaught === c0 + 1, 'caught=' + S.fishCaught);
+    ok('catch opens the showcase (frozen on caught, not auto-saved)', S.fishState === 'caught' && !$('catch-show').classList.contains('hidden') && S.fishCaught === c0, 'state=' + S.fishState + ' caught=' + S.fishCaught);
+    $('catch-save-btn').click();
+    ok('save button banks the fish and resumes fishing', S.fishState === 'idle' && S.fishCaught === c0 + 1 && $('catch-show').classList.contains('hidden'), 'caught=' + S.fishCaught + ' state=' + S.fishState);
     ok('coins awarded', S.coins > 0, 'coins=' + S.coins);
     // cat catch-up: teleport the fisherman far from the cat — she must
     // teleport/follow back instead of being left far behind
