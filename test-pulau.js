@@ -102,7 +102,7 @@ check('head bone nod (mixamorigHead)', html.includes("mixamorigHead") && html.in
 check('head fully upright: bind-pose forward tilt zeroed (baseX = 0)', html.includes('headBone.userData.baseX = 0;'));
 check('neck fully upright: bind-pose forward tilt zeroed (baseX = 0)', html.includes('neckBone') && html.includes('neckBone.userData.baseX = 0;'));
 check('neck held at straightened base every frame', html.includes('neckBone.rotation.x = neckBone.userData.baseX'));
-check('talking nod barely-there (0.02 rad, very slow)', html.includes('Math.sin(performance.now() / 220) * 0.02') && !html.includes('Math.sin(performance.now() / 170) * 0.04') && !html.includes('Math.sin(performance.now() / 90) * 0.07'));
+check('no talking nod at all: head never oscillates (Dell reported nodding 3x)', !html.includes('headBone.userData.baseX + Math.sin') && html.includes('if (headBone) headBone.rotation.x = headBone.userData.baseX;'));
 check('mouth cue in bubble', html.includes('speech-mouth') && html.includes('mouthTalk'));
 // ---- text sweep: coastal land (daratan pesisir), never a floating island ----
 // Dell's live title screen still showed "pulau terapung" because the old

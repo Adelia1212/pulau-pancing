@@ -1652,12 +1652,11 @@ function updateSpeech() {
   sy = Math.max(bh + 10, sy);
   bubble.style.left = sx + 'px';
   bubble.style.top = sy + 'px';
-  // head nod while talking (applied after mixer.update in the main loop).
-  // Barely-there now (2026-12-05): Dell still saw nodding, so the nod is
-  // down to +-0.02 rad, very slow — just enough to show he is speaking.
-  if (sayAnchor === 'fisherman' && headBone && performance.now() < talkUntil) {
-    headBone.rotation.x = headBone.userData.baseX + Math.sin(performance.now() / 220) * 0.02;
-  }
+  // NOTE (2026-12-05): there used to be a head nod here while talking.
+  // Dell reported nodding three times — the nod is now REMOVED entirely.
+  // His head stays pinned at baseX (fully upright, 0) even while he
+  // talks; the speech bubble + mouth cue already show he is speaking.
+  // The reset below keeps him there in every state.
 }
 /* ONE time source: S.time (0..1 = one day). The clock, the phase label
    and "is it night" all derive from it via phaseInfo() — the HUD clock
@@ -2098,8 +2097,9 @@ function animate() {
     }
     if (catMixer) catMixer.update(dt);
     updateSpeech();
-    // head returns to base pose when not talking (nod is applied in updateSpeech)
-    if (headBone && performance.now() >= talkUntil) headBone.rotation.x = headBone.userData.baseX;
+    // head + neck pinned at their upright base in every state (the old
+    // talking nod was removed 2026-12-05 — Dell reported nodding 3x)
+    if (headBone) headBone.rotation.x = headBone.userData.baseX;
     // neck likewise held at its straightened base (see the bind-pose note
     // at load) so the forward bow never comes back from a clip
     if (neckBone) neckBone.rotation.x = neckBone.userData.baseX;
