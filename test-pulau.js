@@ -73,7 +73,10 @@ check('cat GLB referenced (real cat, no placeholder)', html.includes('white-cat.
 check('cat anims used', ['cat_idle', 'cat_walk', 'fox_mon_xiaohuli_01_sit'].every((a) => html.includes("'" + a + "'")));
 check('cat 2K fallback texture', html.includes('cat-basecolor-2k.png'));
 check('sunset sky has pink mid band', html.includes('0xe87a9e'));
-check('sunset water is mauve', html.includes('0xa86a96'));
+check('ocean is BLUE, not mauve (Dell 2026-12-05)', html.includes('color: 0x1b6fa8') && !html.includes('water: 0xa86a96') && !html.includes('color: 0xa86a96'));
+check('every day-phase water color is blue (B > R)', ['water: 0x141a3a', 'water: 0x3a6a9a', 'water: 0x2f7fc0', 'water: 0x1b6fa8', 'water: 0x274b7a'].every((w) => html.includes(w)));
+check('waves are 4 layered directional swells (real ocean, not 2 flat ripples)', ['* 0.42', '* 0.26', '* 0.12', '* 0.05'].every((a) => html.includes(a)) && !html.includes('Math.sin(x * 0.08 + elapsed * 0.9)'));
+check('vertex loop uses the single waveHeight formula (foam/boat/bobber ride the same waves)', html.includes('pos.array[i * 3 + 2] = waveHeight(x, -y);'));
 check('water is see-through (underwater visible)', html.includes('opacity: 0.85'));
 check('low sunset sun in frame', html.includes('elev * 45'));
 check('lighthouse present', html.includes('lighthouse') && html.includes('lighthouseBeam'));

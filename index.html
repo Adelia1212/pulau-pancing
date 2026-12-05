@@ -534,18 +534,29 @@ let cloudMat = null;
   scene.add(g);
 });
 
-/* ---- Water: big animated plane ---- */
+/* ---- Water: big animated plane — BLUE ocean, real layered waves ----
+   Dell 2026-12-05: lautan biru dengan ombak yang nyata. Dulu lautnya
+   ungu-mauve (0xa86a96) dengan 2 gelombang searah yang datar. Sekarang:
+   biru laut (0x1b6fa8) + 4 lapis gelombang arah/panjang/kecepatan berbeda
+   (swell besar, swell kedua, chop, riak) — jadi permukaan bergulung
+   seperti laut beneran, bukan riak kotak. Total amplitudo maks ~0.85 m. */
 const waterGeo = new THREE.PlaneGeometry(500, 500, 96, 96);
 waterGeo.rotateX(-Math.PI / 2);
-const waterMat = new THREE.MeshPhongMaterial({ color: 0xa86a96, transparent: true, opacity: 0.85, shininess: 140, specular: 0xffc46b });
+const waterMat = new THREE.MeshPhongMaterial({ color: 0x1b6fa8, transparent: true, opacity: 0.85, shininess: 140, specular: 0xffc46b });
 const water = new THREE.Mesh(waterGeo, waterMat);
 water.position.y = -2.2;
 scene.add(water);
 const waterBase = waterGeo.attributes.position.array.slice();
-// Wave height at world (x, z) — same formula as the vertex animation below,
-// so foam patches and sparkles can ride the surface instead of bobbing above it.
+// Wave height at world (x, z) — THE formula, used by the vertex animation
+// AND by foam/boat/bobber, so everything rides the same surface. 4 layered
+// directional swells: (dir, wavelength, amplitude, speed). Shortest
+// wavelength 12 m — the mesh spacing is ~5.2 m, so anything shorter would
+// alias. Max total height 0.42+0.26+0.12+0.05 = 0.85 m.
 function waveHeight(x, z) {
-  return Math.sin(x * 0.08 + elapsed * 0.9) * 0.35 + Math.cos(-z * 0.07 + elapsed * 0.7) * 0.3;
+  return Math.sin((x * 0.94 + z * 0.33) * 0.098 + elapsed * 0.8) * 0.42
+       + Math.sin((x * -0.48 + z * 0.88) * 0.203 + elapsed * 1.15) * 0.26
+       + Math.sin((x * 0.86 + z * -0.51) * 0.419 + elapsed * 1.7) * 0.12
+       + Math.sin((x * -0.24 + z * -0.97) * 0.524 + elapsed * 2.3) * 0.05;
 }
 
 /* ---- Coastal island — GROUNDED in the sea (not floating) ----
@@ -1826,10 +1837,10 @@ function updateHUD() {
    ================================================================ */
 const PALETTES = [
   { t: 0.00, top: 0x0b1030, mid: 0x141a40, hor: 0x1a2350, sun: 0x223366, water: 0x141a3a, label: '🌙 NIGHT', fog: 0x0b1030 },
-  { t: 0.208, top: 0x4a2a7a, mid: 0xff8fa8, hor: 0xff9a5a, sun: 0xffb347, water: 0x8a5a8a, label: '🌅 DAWN', fog: 0xd88a6a },
-  { t: 0.292, top: 0x5a7ab8, mid: 0x9ab8d8, hor: 0xffd9a0, sun: 0xffe9a8, water: 0x6a7fb0, label: '☀️ MORNING', fog: 0x9fc3d8 },
-  { t: 0.583, top: 0x5a2a8c, mid: 0xe87a9e, hor: 0xff8a3d, sun: 0xffd94a, water: 0xa86a96, label: '🌇 SUNSET', fog: 0xff9a6a },
-  { t: 0.729, top: 0x2a1a5e, mid: 0x9a4a7e, hor: 0xc85a8c, sun: 0xff8c5a, water: 0x7a4a7e, label: '🌆 DUSK', fog: 0x7a4a7a },
+  { t: 0.208, top: 0x4a2a7a, mid: 0xff8fa8, hor: 0xff9a5a, sun: 0xffb347, water: 0x3a6a9a, label: '🌅 DAWN', fog: 0xd88a6a },
+  { t: 0.292, top: 0x5a7ab8, mid: 0x9ab8d8, hor: 0xffd9a0, sun: 0xffe9a8, water: 0x2f7fc0, label: '☀️ MORNING', fog: 0x9fc3d8 },
+  { t: 0.583, top: 0x5a2a8c, mid: 0xe87a9e, hor: 0xff8a3d, sun: 0xffd94a, water: 0x1b6fa8, label: '🌇 SUNSET', fog: 0xff9a6a },
+  { t: 0.729, top: 0x2a1a5e, mid: 0x9a4a7e, hor: 0xc85a8c, sun: 0xff8c5a, water: 0x274b7a, label: '🌆 DUSK', fog: 0x7a4a7a },
   { t: 0.833, top: 0x0b1030, mid: 0x141a40, hor: 0x2a1a4d, sun: 0x223366, water: 0x141a3a, label: '🌙 NIGHT', fog: 0x0b1030 },
   { t: 1.00, top: 0x0b1030, mid: 0x141a40, hor: 0x1a2350, sun: 0x223366, water: 0x141a3a, label: '🌙 NIGHT', fog: 0x0b1030 }
 ];
@@ -2119,11 +2130,13 @@ function animate() {
       if (Math.random() < 0.3) say(pick(LINES.cat), 'cat');
       else say(pick(LINES.idle));
     }
-    // water waves
+    // water waves — one formula for the mesh AND for waveHeight users
+    // (foam, boat, bobber): local y is -world z after the plane rotation,
+    // so the world z of this vertex is -y.
     const pos = waterGeo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = waterBase[i * 3], y = waterBase[i * 3 + 1];
-      pos.array[i * 3 + 2] = Math.sin(x * 0.08 + elapsed * 0.9) * 0.35 + Math.cos(y * 0.07 + elapsed * 0.7) * 0.3;
+      pos.array[i * 3 + 2] = waveHeight(x, -y);
     }
     pos.needsUpdate = true;
     waterGeo.computeVertexNormals();
