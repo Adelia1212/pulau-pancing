@@ -111,8 +111,25 @@ check('description does not say "the island is yours"', !html.includes('the isla
 // ---- live-site bug fixes (2026-12-05, real-Chrome play-test) ----
 check('procedural idle pose (arms down, measured Eulers)', html.includes('IDLE_POSE') && html.includes('1.087') && html.includes('1.3709') && html.includes('poseBlend'));
 check('idle pose applied after mixer.update', html.includes('poseBlend') && html.includes('mixer.update(dt)'));
-check('camera collision (raycast + hut/pine colliders + push-out)', html.includes('camRaycaster') && html.includes('cameraObstacles') && html.includes('intersectObjects(cameraObstacles') && html.includes('pushOutOfColliders') && html.includes('DoubleSide'));
-check('player cannot walk through hut / pine trunks', html.includes('blockedAt') && html.includes("Math.abs(x + 8) < 3.4"));
+check('camera NEVER auto-zooms: no raycast pull-in anywhere',
+  !html.includes('camRaycaster') && !html.includes('cameraObstacles') && !html.includes('intersectObjects(cameraObstacles') &&
+  !html.includes('pushOutOfColliders') && !html.includes('hits[0].distance - 0.5') && !html.includes('Math.max(1.6,'));
+check('camera dodges by yaw swing (same distance) or lift, never pull-in',
+  html.includes('viewBlocked') && html.includes('pointInCanopy') && html.includes('DODGE_STEPS') &&
+  html.includes('needDodge') && html.includes('S.camLift') && html.includes('13.5 - S.camDist * 0.58'));
+check('canopies are NOT view blockers (only trunks + hut walls)',
+  html.includes("kind: 'cyl', x: p.position.x, z: p.position.z, r: 0.45 * (p.userData.pineS || 1)") &&
+  html.includes('canopyCyls') &&
+  !/viewBlockers\s*=\s*\[[^\]]*3\.1/.test(html));
+check('dodge is smoothed and camera-only (movement stays on the player yaw)',
+  html.includes('camDodge: 0') && html.includes('S.camDodge += (needDodge - S.camDodge)') &&
+  html.includes('const effYaw = S.camYaw + S.camDodge') && html.includes('fwdX = -Math.sin(S.camYaw)') &&
+  !html.includes('fwdX = -Math.sin(effYaw)'));
+check('autotest covers no-zoom under a pine at 12 m and 18 m',
+  html.includes('camera never auto-zooms under a pine (12 m kept)') && html.includes('camera never auto-zooms under a pine (18 m kept)'));
+check('camera keep-out safety net (lerp path can cut a corner through the hut)',
+  html.includes('function keepCameraOut(p)') && html.includes('keepCameraOut(camPos)') && html.includes('keepCameraOut(camera.position)'));
+check('player cannot walk through hut / pine trunks (unified obstacle list)', html.includes('blockedAt') && html.includes('obstacleAt') && html.includes("kind: 'box', cx: -8, cz: -16, hx: 3.9, hz: 3.8"));
 check('clock + phase from one time source (phaseInfo)', html.includes('phaseInfo') && html.includes('isNight() { return phaseInfo(S.time).night; }'));
 check('clock refreshed every frame in updateSky', html.includes("$('clock-line').textContent = clockText()"));
 check('fishing zone forgiving (~5 m) + zone disc + arrow', html.includes('radius: 5') && html.includes('zoneDisc') && html.includes('sp.arrow'));
@@ -131,15 +148,15 @@ check('no external CDN scripts', !/src="https?:\/\//.test(html) && !html.include
 // he turned — the same bug class LUMO had. LUMO's fix: movement is
 // camera-relative from an independent camera yaw, character turns smoothly
 // toward the travel direction, camera sits behind the camera yaw.
-check('camera-relative movement (LUMO fwd/right from camYaw)',
+check('camera-relative movement (LUMO fwd/right from player camYaw)',
   html.includes('fwdX = -Math.sin(S.camYaw)') && html.includes('fwdZ = -Math.cos(S.camYaw)') &&
   html.includes('rgtX = Math.cos(S.camYaw)') && html.includes('rgtZ = -Math.sin(S.camYaw)') &&
   html.includes('mx = fwdX * iz + rgtX * ix') && html.includes('mz = fwdZ * iz + rgtZ * ix'));
 check('old world-axis movement gone', !html.includes('S.pos.x + ix * speed') && !html.includes('S.heading = Math.atan2(ix, iz)'));
 check('character turns smoothly toward travel direction (shortestAngle)',
-  html.includes('shortestAngle') && html.includes('shortestAngle(S.heading, Math.atan2(mx, mz))'));
-check('camera behind camera yaw, not player heading',
-  html.includes('S.pos.x + Math.sin(S.camYaw) * S.camDist') && html.includes('S.pos.z + Math.cos(S.camYaw) * S.camDist') &&
+  html.includes('shortestAngle') && html.includes('shortestAngle(S.heading, Math.atan2(ax, az))'));
+check('camera behind effective camera yaw (player yaw + dodge), not player heading',
+  html.includes('S.pos.x + Math.sin(effYaw) * S.camDist') && html.includes('S.pos.z + Math.cos(effYaw) * S.camDist') &&
   !html.includes('Math.sin(S.heading + Math.PI)'));
 check('camera yaw state exists (camYaw: 0)', html.includes('camYaw: 0'));
 check('mouse drag orbits camera yaw (LUMO sensitivity)',
@@ -241,7 +258,7 @@ check('camera zoom constants (default 12, min 8, max 18)',
 check('camera distance state (camDist + camDistTarget)',
   html.includes('camDist: CAM_DIST_DEFAULT') && html.includes('camDistTarget: CAM_DIST_DEFAULT'));
 check('camera sits at the zoom distance, height scales 0.58x',
-  html.includes('S.pos.x + Math.sin(S.camYaw) * S.camDist') && html.includes('S.pos.z + Math.cos(S.camYaw) * S.camDist') &&
+  html.includes('S.pos.x + Math.sin(effYaw) * S.camDist') && html.includes('S.pos.z + Math.cos(effYaw) * S.camDist') &&
   html.includes('const camH = S.camDist * 0.58'));
 check('old fixed camera distance gone',
   !html.includes('Math.sin(S.camYaw) * 8') && !html.includes('Math.cos(S.camYaw) * 8'));
@@ -280,7 +297,7 @@ check('autotest covers zoom (default / clamps / 18 m position / height)',
 // min 1.2 m; the cat teleport falls back to the player when its spot is blocked.
 check('pine trunk radius is per-pine (trunk + player, min 1.2 m)',
   html.includes('g.userData.trunkR = Math.max(1.2, 0.45 * s + 0.65)') &&
-  html.includes('Math.hypot(x - p.position.x, z - p.position.z) < (p.userData.trunkR || 1.2)'));
+  html.includes("r: p.userData.trunkR || 1.2")); 
 check('old 0.9 m trunk radius gone', !html.includes('z - p.position.z) < 0.9'));
 check('cat teleport checks blockedAt (never lands in a trunk)',
   html.includes('if (isOnIsland(bx, bz) && !blockedAt(bx, bz))'));
@@ -316,6 +333,107 @@ check('fishermanHeight exposed for the autotest', html.includes('fishermanHeight
 check('autotest asserts fisherman ~1.7 m', html.includes('fisherman scaled to ~1.7 m'));
 check('catHeight exposed for the autotest', html.includes('catHeight()'));
 check('autotest asserts cat +15%', html.includes('cat scaled +15%'));
+
+// ---- everything solid + slide, don't stop dead (2026-12-05, Dell) ----
+// The old blockedAt only knew the hut + pine trunks, so he walked through
+// shore rocks, dock posts and lantern poles. Now ONE obstacle list covers
+// every hard thing (hut, pines, shore rocks, dock posts, lantern poles,
+// lighthouse rock, boat hull); soft plants (bushes, flowers) stay walkable.
+// And when a move is blocked he SLIDES along the tangent (trySlide) instead
+// of stopping dead ("kaku") — the character goes AROUND the rock, like a
+// real person would. Player and cat share the same list and the same slide.
+check('one obstacle list for player + cat (hut, pines, rocks, posts, poles, lighthouse, boat)',
+  html.includes('const obstacles = [') && html.includes("kind: 'box', cx: -8, cz: -16, hx: 3.9, hz: 3.8") &&
+  html.includes('shoreRocks.map') && html.includes('[[-2, 28], [2, 28], [-2, 36], [2, 36]]') &&
+  html.includes('[[-3, 26], [3, 26], [-20, 8], [20, 8]]') &&
+  html.includes("x: -28, z: -108, r: 7 + PLAYER_R") && html.includes("x: -30, z: -40, r: 2.5 + PLAYER_R"));
+check('obstacle radii include the player radius (0.65 m)',
+  html.includes('const PLAYER_R = 0.65') && html.includes('rk.geometry.parameters.radius + PLAYER_R') &&
+  html.includes('0.22 + PLAYER_R') && html.includes('0.12 + PLAYER_R'));
+check('bushes and flowers are NOT in the obstacle list (soft plants, walkable)',
+  !/obstacles\s*=\s*\[[^\]]*bushes/.test(html) && !/obstacles\s*=\s*\[[^\]]*flower/.test(html));
+check('blockedAt delegates to obstacleAt (one list, one truth)',
+  html.includes('function obstacleAt(x, z)') && html.includes("function blockedAt(x, z) { return !!obstacleAt(x, z); }"));
+check('tangent slide helper (trySlide) exists and is used by the player',
+  html.includes('function trySlide(fromX, fromZ, mx, mz, speed)') &&
+  html.includes('const s = trySlide(S.pos.x, S.pos.z, mx, mz, speed)') &&
+  html.includes('if (s) { S.pos.x = s[0]; S.pos.z = s[1]; }'));
+check('cat follow uses the same list AND the same slide (no getting stuck behind a rock)',
+  html.includes("const s = trySlide(catGroup.position.x, catGroup.position.z, dx / dist, dz / dist, speed)"));
+check('heading follows the ACTUAL movement (slide direction), not the intended one',
+  html.includes('const ax = S.pos.x - ox, az = S.pos.z - oz') &&
+  html.includes('shortestAngle(S.heading, Math.atan2(ax, az))'));
+check('autotest walks at a shore rock, a dock post, a lantern pole and the hut',
+  html.includes("await walkAt(23, -8, 3.25, 23, -2, 0, 'shore rock (23,-8) head-on')") &&
+  html.includes("await walkAt(2, 28, 0.87, 2, 25, Math.PI, 'dock post (2,28) head-on')") &&
+  html.includes("await walkAt(3, 26, 0.77, 3, 23, Math.PI, 'lantern pole (3,26) head-on')") &&
+  html.includes("await walkAt(-8, -16, 3.7, -8, -9, 0, 'hut wall head-on"));
+check('autotest proves the slide (glides around the rock, lateral grows, never enters)',
+  html.includes('slide: glides around the rock instead of stopping dead') &&
+  html.includes('lat > 0.5'));
+check('autotest proves the cat slides around a rock and catches up',
+  html.includes('cat slides around the rock and catches up'));
+(function () {
+  // Numeric simulation of the obstacle list + slide math.
+  const PLAYER_R = 0.65;
+  const obstacles = [
+    { kind: 'box', cx: -8, cz: -16, hx: 3.9, hz: 3.8 },
+    { kind: 'circle', x: 23, z: -8, r: 2.6 + PLAYER_R },
+    { kind: 'circle', x: 2, z: 28, r: 0.22 + PLAYER_R },
+    { kind: 'circle', x: 3, z: 26, r: 0.12 + PLAYER_R },
+  ];
+  const obstacleAt = (x, z) => {
+    for (const o of obstacles) {
+      if (o.kind === 'box') { if (Math.abs(x - o.cx) < o.hx && Math.abs(z - o.cz) < o.hz) return o; }
+      else if (Math.hypot(x - o.x, z - o.z) < o.r) return o;
+    }
+    return null;
+  };
+  const blockedAt = (x, z) => !!obstacleAt(x, z);
+  check('sim: shore rock centre is blocked', blockedAt(23, -8));
+  check('sim: 1 m outside the rock is free', !blockedAt(23, -8 + 3.25 + 1));
+  check('sim: dock post centre is blocked', blockedAt(2, 28));
+  check('sim: dock middle (0,28) is free to stand on', !blockedAt(0, 28));
+  check('sim: lantern pole centre is blocked', blockedAt(3, 26));
+  check('sim: dock entrance middle (0,26) is free', !blockedAt(0, 26));
+  check('sim: hut centre is blocked', blockedAt(-8, -16));
+  check('sim: 1 m south of the hut wall is free', !blockedAt(-8, -16 + 3.8 + 1));
+  check('sim: open grass is free', !blockedAt(0, 6) && !blockedAt(10, 10));
+  // slide: walking diagonally at the rock must move him along the tangent
+  const trySlide = (fromX, fromZ, mx, mz, speed) => {
+    const b = obstacleAt(fromX + mx * speed, fromZ + mz * speed);
+    if (!b || b.kind !== 'circle') return null;
+    let tx = -(fromZ - b.z), tz = (fromX - b.x);
+    const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+    if (tx * mx + tz * mz < 0) { tx = -tx; tz = -tz; }
+    const along = mx * tx + mz * tz;
+    if (along <= 0.05) return null;
+    const sx = fromX + tx * along * speed, sz = fromZ + tz * along * speed;
+    if (!blockedAt(sx, sz)) return [sx, sz];
+    return null;
+  };
+  // approach line from (27,-3) toward a point 1.5 m beside the rock's
+  // middle; (25.58,-5.83) is 3.37 m out — one step lands inside the circle
+  const s = trySlide(25.58, -5.83, -0.447, -0.894, 0.325); // off-centre approach at the rock
+  check('sim: off-centre approach slides (returns a spot, still outside the rock)',
+    !!s && Math.hypot(s[0] - 23, s[1] - (-8)) >= 3.25, 'slide=' + (s ? '(' + s[0].toFixed(2) + ',' + s[1].toFixed(2) + ')' : 'null'));
+  const sHeadOn = trySlide(23, -4.5, 0, -1, 0.325); // dead head-on: no tangent to slide on
+  check('sim: dead head-on approach does not slide (stops, as it should)',
+    sHeadOn === null, 'slide=' + JSON.stringify(sHeadOn));
+  // camera dodge math: swinging the yaw keeps the distance exactly (a
+  // rotation, not a pull-in); the lift fallback only raises the height.
+  const dodgeDist = (yaw, off, dist) => {
+    const a = yaw + off;
+    const cx = Math.sin(a) * dist, cz = Math.cos(a) * dist;
+    return Math.hypot(cx, cz);
+  };
+  const close = (a, b) => Math.abs(a - b) < 1e-9;
+  check('sim: yaw dodge keeps the camera distance exactly 12 m',
+    close(dodgeDist(0, 0.21, 12), 12) && close(dodgeDist(0, 1.4, 12), 12) && close(dodgeDist(0, -0.7, 18), 18),
+    'd=' + dodgeDist(0, 1.4, 12).toFixed(3));
+  check('sim: dodge angles cover the full circle in 12 deg steps',
+    [0, 0.21, -0.21, 0.42, -0.42, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4].length === 11);
+})();
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

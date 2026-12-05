@@ -282,6 +282,8 @@ const S = {
   legendaryCaught: false, legendarySpawned: false,
   keys: {}, pos: new THREE.Vector3(0, 1.2, 6), heading: 0,
   camYaw: 0, // independent camera yaw (LUMO) — movement + camera are relative to this, never to the player's facing
+  camDodge: 0, // smoothed yaw dodge when the view is blocked (camera NEVER auto-zooms — see camera section below)
+  camLift: 0, // smoothed lift (0..1) when no yaw dodge clears the view — last resort, still never pulls in
   camDist: CAM_DIST_DEFAULT, camDistTarget: CAM_DIST_DEFAULT, // camera zoom (m) + the smoothed target it lerps toward
   moving: false, running: false,
   errors: []
@@ -531,6 +533,7 @@ function pineTree(x, z, s) {
     c.position.y = py * s; c.castShadow = true; g.add(c);
   });
   g.position.set(x, 1.1, z); island.add(g); pines.push(g);
+  g.userData.pineS = s;
   // solid trunk: trunk radius + player radius, min 1.2 m. The old flat 0.9 m
   // let his hat poke into the lowest canopy cone and read as walking
   // THROUGH the tree (Dell, 2026-12-05) — he must never reach the trunk.
@@ -682,52 +685,94 @@ SPOTS.forEach((sp) => {
   scene.add(arrow); sp.arrow = arrow;
 });
 
-/* ---- Camera collision: colliders for the hut + pine canopies ----
+/* ---- Camera collision: the camera NEVER auto-zooms ----
    The camera sits at the zoom distance (default 12 m) behind the
-   independent camera yaw (LUMO); without this it swings
-   straight through the hut roof and the pine canopies (the fisherman
-   vanished from view twice in the live play-test). Two layers:
-   (1) a raycast from the fisherman to the desired camera spot pulls the
-   camera in front of whatever blocks the view;
-   (2) pushOutOfColliders() pushes any point out of a collider — the
-   safety net for when the ray starts INSIDE a collider (the fisherman
-   can stand under a pine canopy, so his head is inside its cylinder)
-   or the camera's lerp path cuts a corner. The raycast meshes are
-   DoubleSide so a ray starting inside one still hits its far face. */
-const cameraColliders = [
+   independent camera yaw (LUMO). The old code raycast from the fisherman
+   to the camera spot and PULLED the camera in front of whatever blocked
+   the view — so every time he walked under a pine, the camera zoomed in
+   on its own (Dell, 2026-12-05). That pull-in is gone, for good.
+   The zoom the player chose (S.camDist) is sacred: the camera keeps that
+   distance and dodges a blocked view by SWINGING around the player (a
+   yaw offset, same distance, same height) or, if no swing angle clears
+   the view, by LIFTING up above the obstacle. Never by pulling in.
+   What counts as a view blocker: only SOLID things — the hut walls and
+   the pine TRUNKS (thin cylinders, visual trunk radius). Tree CANOPIES
+   are NOT blockers: foliage must never change the zoom. The camera just
+   must not sit INSIDE one, which the dodge check also guarantees.
+   The dodge offset (S.camDodge) is smoothed and SHARED with movement, so
+   W always walks up-screen even while the camera is dodging. */
+const viewBlockers = [
   { kind: 'box', cx: -8, cy: 4.5, cz: -16, hx: 3.2, hy: 4, hz: 2.8 },
-  ...pines.map((p) => ({ kind: 'cyl', x: p.position.x, z: p.position.z, r: 3.1, y0: 1, y1: 13 }))
+  ...pines.map((p) => ({ kind: 'cyl', x: p.position.x, z: p.position.z, r: 0.45 * (p.userData.pineS || 1), y0: 1, y1: 1.1 + 3.4 * (p.userData.pineS || 1) }))
 ];
-const cameraObstacles = cameraColliders.map((c) => {
-  const geo = c.kind === 'box'
-    ? new THREE.BoxGeometry(c.hx * 2, c.hy * 2, c.hz * 2)
-    : new THREE.CylinderGeometry(c.r, c.r, c.y1 - c.y0, 8);
-  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-  m.position.set(c.kind === 'box' ? c.cx : c.x, c.kind === 'box' ? c.cy : (c.y0 + c.y1) / 2, c.kind === 'box' ? c.cz : c.z);
-  m.updateMatrixWorld(true);
-  return m;
-});
-function pushOutOfColliders(p) {
-  for (const c of cameraColliders) {
-    if (c.kind === 'box') {
-      const dx = p.x - c.cx, dy = p.y - c.cy, dz = p.z - c.cz;
-      if (Math.abs(dx) < c.hx && Math.abs(dy) < c.hy && Math.abs(dz) < c.hz) {
-        const px = c.hx - Math.abs(dx), py = c.hy - Math.abs(dy), pz = c.hz - Math.abs(dz);
-        if (px <= py && px <= pz) p.x = c.cx + Math.sign(dx || 1) * (c.hx + 0.3);
-        else if (py <= pz) p.y = c.cy + Math.sign(dy || 1) * (c.hy + 0.3);
-        else p.z = c.cz + Math.sign(dz || 1) * (c.hz + 0.3);
-      }
-    } else {
-      const dx = p.x - c.x, dz = p.z - c.z;
-      const d = Math.hypot(dx, dz);
-      if (d < c.r && p.y > c.y0 && p.y < c.y1) {
-        const s = (c.r + 0.3) / (d || 0.001);
-        p.x = c.x + dx * s; p.z = c.z + dz * s;
-      }
+const canopyCyls = pines.map((p) => ({ x: p.position.x, z: p.position.z, r: 3.1, y0: 1, y1: 13 }));
+function segHitsBox(p0, p1, b) { // 3D slab test: does the segment enter the box?
+  let tmin = 0, tmax = 1;
+  const mins = [b.cx - b.hx, b.cy - b.hy, b.cz - b.hz], maxs = [b.cx + b.hx, b.cy + b.hy, b.cz + b.hz];
+  const p0a = [p0.x, p0.y, p0.z], da = [p1.x - p0.x, p1.y - p0.y, p1.z - p0.z];
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(da[i]) < 1e-9) { if (p0a[i] < mins[i] || p0a[i] > maxs[i]) return false; }
+    else {
+      let t1 = (mins[i] - p0a[i]) / da[i], t2 = (maxs[i] - p0a[i]) / da[i];
+      if (t1 > t2) { const t = t1; t1 = t2; t2 = t; }
+      tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+      if (tmin > tmax) return false;
+    }
+  }
+  return true;
+}
+function segHitsCyl(p0, p1, c) { // vertical cylinder: 2D segment-circle + y-range
+  const dx = p1.x - p0.x, dz = p1.z - p0.z;
+  const fx = p0.x - c.x, fz = p0.z - c.z;
+  const a = dx * dx + dz * dz;
+  if (a < 1e-9) return Math.hypot(fx, fz) < c.r && p0.y > c.y0 && p0.y < c.y1;
+  let t = -(fx * dx + fz * dz) / a; t = Math.max(0, Math.min(1, t));
+  const cx = p0.x + dx * t, cz = p0.z + dz * t;
+  if (Math.hypot(cx - c.x, cz - c.z) >= c.r) return false;
+  const cy = p0.y + (p1.y - p0.y) * t;
+  return cy > c.y0 && cy < c.y1;
+}
+function viewBlocked(p0, p1) { // view line hits a solid trunk or the hut?
+  for (const b of viewBlockers) {
+    if (b.kind === 'box' ? segHitsBox(p0, p1, b) : segHitsCyl(p0, p1, b)) return true;
+  }
+  return false;
+}
+function pointInCanopy(p) { // is a point inside a pine canopy volume?
+  return canopyCyls.some((c) => Math.hypot(p.x - c.x, p.z - c.z) < c.r && p.y > c.y0 && p.y < c.y1);
+}
+// Safety net only: push a point OUT of solid geometry (hut box, canopies,
+// trunks). The dodge normally keeps the camera out; this covers the lerp
+// path cutting a corner through the hut on its way to a dodged spot. It
+// never shortens the zoom — it only fires when the camera is already
+// inside something solid, and it pushes out, never in.
+function keepCameraOut(p) {
+  const b = viewBlockers[0]; // hut box
+  const dx = p.x - b.cx, dy = p.y - b.cy, dz = p.z - b.cz;
+  if (Math.abs(dx) < b.hx && Math.abs(dy) < b.hy && Math.abs(dz) < b.hz) {
+    const px = b.hx - Math.abs(dx), py = b.hy - Math.abs(dy), pz = b.hz - Math.abs(dz);
+    if (px <= py && px <= pz) p.x = b.cx + Math.sign(dx || 1) * (b.hx + 0.3);
+    else if (py <= pz) p.y = b.cy + Math.sign(dy || 1) * (b.hy + 0.3);
+    else p.z = b.cz + Math.sign(dz || 1) * (b.hz + 0.3);
+  }
+  for (const c of canopyCyls) {
+    const ddx = p.x - c.x, ddz = p.z - c.z;
+    const d = Math.hypot(ddx, ddz);
+    if (d < c.r && p.y > c.y0 && p.y < c.y1) {
+      const s = (c.r + 0.3) / (d || 0.001);
+      p.x = c.x + ddx * s; p.z = c.z + ddz * s;
+    }
+  }
+  for (const t of viewBlockers) {
+    if (t.kind !== 'cyl') continue;
+    const ddx = p.x - t.x, ddz = p.z - t.z;
+    const d = Math.hypot(ddx, ddz);
+    if (d < t.r + 0.3 && p.y > t.y0 && p.y < t.y1) {
+      const s = (t.r + 0.3) / (d || 0.001);
+      p.x = t.x + ddx * s; p.z = t.z + ddz * s;
     }
   }
 }
-const camRaycaster = new THREE.Raycaster();
 
 /* ---- White cat companion — REAL Meshy Pro GLB ----
    white-cat.glb (33.3 MB, Ultra 4K, Quadruped Dog rig, 17,772 faces):
@@ -1202,14 +1247,51 @@ function isOnIsland(x, z) {
   if (Math.hypot(x + 21.5, z - 8) <= 3.4) return true;
   return false;
 }
-// solid obstacles: the hut walls and the pine trunks — the player (and the
-// cat) can't walk through the house, which is also what pushed the camera
-// inside the roof in the live play-test. Trunk radius is per-pine (trunk +
-// player radius, min 1.2 m) so he can never slip between or through a trunk.
-function blockedAt(x, z) {
-  if (Math.abs(x + 8) < 3.4 && Math.abs(z + 16) < 3.2) return true;
-  for (const p of pines) { if (Math.hypot(x - p.position.x, z - p.position.z) < (p.userData.trunkR || 1.2)) return true; }
-  return false;
+// ONE solid-obstacle list for movement — player AND cat share it
+// (Dell, 2026-12-05): the old blockedAt() only knew the hut + pine
+// trunks, so he walked straight through shore rocks, dock posts and
+// lantern poles. Every hard thing in the scene is in this list now:
+// hut walls, pine trunks, shore rocks, dock posts, lantern poles, the
+// lighthouse rock and the boat hull. Soft plants (bushes, flowers, mist,
+// dragonflies) stay walkable on purpose. Circles carry r = object radius
+// + 0.65 m player radius; the hut is a box padded to cover its 0.5 rad
+// rotation corners + player radius.
+const PLAYER_R = 0.65;
+const obstacles = [
+  { kind: 'box', cx: -8, cz: -16, hx: 3.9, hz: 3.8 }, // hut walls
+  ...pines.map((p) => ({ kind: 'circle', x: p.position.x, z: p.position.z, r: p.userData.trunkR || 1.2 })),
+  ...shoreRocks.map((rk) => ({ kind: 'circle', x: rk.position.x, z: rk.position.z, r: rk.geometry.parameters.radius + PLAYER_R })),
+  ...[[-2, 28], [2, 28], [-2, 36], [2, 36]].map(([x, z]) => ({ kind: 'circle', x, z, r: 0.22 + PLAYER_R })), // dock posts
+  ...[[-3, 26], [3, 26], [-20, 8], [20, 8]].map(([x, z]) => ({ kind: 'circle', x, z, r: 0.12 + PLAYER_R })), // lantern poles
+  { kind: 'circle', x: -28, z: -108, r: 7 + PLAYER_R }, // lighthouse rock (far offshore, unreachable — listed for completeness)
+  { kind: 'circle', x: -30, z: -40, r: 2.5 + PLAYER_R }, // boat hull (in the water, unreachable — listed for completeness)
+];
+function obstacleAt(x, z) { // the obstacle at this point, or null
+  for (const o of obstacles) {
+    if (o.kind === 'box') {
+      if (Math.abs(x - o.cx) < o.hx && Math.abs(z - o.cz) < o.hz) return o;
+    } else if (Math.hypot(x - o.x, z - o.z) < o.r) return o;
+  }
+  return null;
+}
+function blockedAt(x, z) { return !!obstacleAt(x, z); }
+// Slide around a blocking circle: move along the tangent, keeping the
+// component of the intended direction that runs alongside the obstacle —
+// so the character glides AROUND a rock or tree instead of stopping dead
+// ("kaku"). Returns [x, z] or null when there is nothing to slide on, the
+// tangent runs against the movement, or the slide spot is blocked/off the
+// island. Used by the player AND the cat (same code, same rules).
+function trySlide(fromX, fromZ, mx, mz, speed) {
+  const b = obstacleAt(fromX + mx * speed, fromZ + mz * speed);
+  if (!b || b.kind !== 'circle') return null;
+  let tx = -(fromZ - b.z), tz = (fromX - b.x);
+  const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+  if (tx * mx + tz * mz < 0) { tx = -tx; tz = -tz; }
+  const along = mx * tx + mz * tz;
+  if (along <= 0.05) return null;
+  const sx = fromX + tx * along * speed, sz = fromZ + tz * along * speed;
+  if (isOnIsland(sx, sz) && !blockedAt(sx, sz)) return [sx, sz];
+  return null;
 }
 function shortestAngle(a, b) { // smallest signed step from a to b, in [-PI, PI]
   let d = (b - a) % (Math.PI * 2);
@@ -1218,6 +1300,24 @@ function shortestAngle(a, b) { // smallest signed step from a to b, in [-PI, PI]
   return d;
 }
 function updateMovement(dt) {
+  // --- camera dodge (computed FIRST: movement shares the effective yaw) ---
+  // Try yaw offsets around the player's camYaw, smallest first; the first
+  // angle whose view line is clear of trunks/hut AND whose camera spot is
+  // outside every canopy wins. Smooth it into S.camDodge. If NO angle
+  // clears, lift the camera above the canopies instead (S.camLift) — the
+  // zoom distance itself never changes.
+  const DODGE_STEPS = [0, 0.21, -0.21, 0.42, -0.42, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4];
+  const dodgeTry = new THREE.Vector3();
+  let needDodge = null, needLift = false;
+  for (const off of DODGE_STEPS) {
+    const a = S.camYaw + off;
+    dodgeTry.set(S.pos.x + Math.sin(a) * S.camDist, S.camDist * 0.58, S.pos.z + Math.cos(a) * S.camDist);
+    if (!viewBlocked(camTarget, dodgeTry) && !pointInCanopy(dodgeTry)) { needDodge = off; break; }
+  }
+  if (needDodge === null) { needDodge = 0; needLift = true; }
+  S.camDodge += (needDodge - S.camDodge) * Math.min(1, dt * 4);
+  S.camLift += ((needLift ? 1 : 0) - S.camLift) * Math.min(1, dt * 4);
+  const effYaw = S.camYaw + S.camDodge; // the yaw the screen actually shows
   let ix = 0, iz = 0;
   const k = S.keys;
   if (k['arrowup'] || k['w']) iz += 1;
@@ -1229,10 +1329,13 @@ function updateMovement(dt) {
   // Movement — LUMO's camera-relative formula (the old code moved in WORLD
   // axes: W = -Z, S = +Z, A = -X, D = +X, while the camera sat behind the
   // player's heading, so every turn swung the camera and the keys felt
-  // random/inverted — the same bug class LUMO had). Directions now come
-  // from the independent camera yaw: W always walks away from the camera,
-  // S walks toward it, D walks screen-right, A screen-left, no matter
-  // which way the fisherman is facing.
+  // random/inverted — the same bug class LUMO had). Directions come from
+  // the PLAYER's camera yaw (S.camYaw) — NOT the dodged yaw: the dodge is
+  // camera-only. (Sharing the dodge with movement steered the player: walking
+  // straight at a pine, the dodge rotated his path and he curved around it
+  // instead of reaching it. The player's input must stay predictable; the
+  // camera may swing, the keys never do.) W walks away from the camera,
+  // S toward it, D screen-right, A screen-left.
   const fwdX = -Math.sin(S.camYaw), fwdZ = -Math.cos(S.camYaw);
   const rgtX = Math.cos(S.camYaw), rgtZ = -Math.sin(S.camYaw);
   let mx = fwdX * iz + rgtX * ix, mz = fwdZ * iz + rgtZ * ix;
@@ -1240,12 +1343,26 @@ function updateMovement(dt) {
   if (mlen > 1) { mx /= mlen; mz /= mlen; }
   if (S.moving && S.fishState === 'idle') {
     const speed = (S.running ? CFG.runSpeed : CFG.walkSpeed) * dt;
+    const ox = S.pos.x, oz = S.pos.z;
     const nx = S.pos.x + mx * speed, nz = S.pos.z + mz * speed;
-    if (isOnIsland(nx, nz) && !blockedAt(nx, nz)) { S.pos.x = nx; S.pos.z = nz; }
-    else if (isOnIsland(nx, S.pos.z) && !blockedAt(nx, S.pos.z)) { S.pos.x = nx; }
-    else if (isOnIsland(S.pos.x, nz) && !blockedAt(S.pos.x, nz)) { S.pos.z = nz; }
-    // turn to face the direction of travel, smoothed (LUMO) — never snap
-    S.heading += shortestAngle(S.heading, Math.atan2(mx, mz)) * Math.min(1, dt * 10);
+    const canGo = (x, z) => isOnIsland(x, z) && !blockedAt(x, z);
+    if (canGo(nx, nz)) { S.pos.x = nx; S.pos.z = nz; }
+    else {
+      // SLIDE along the obstacle instead of stopping dead ("kaku" — Dell,
+      // 2026-12-05: the character should go AROUND rocks and trees, like
+      // a real person would); fall back to the axis-only moves for the hut
+      // box (and when the tangent itself is blocked).
+      const s = trySlide(S.pos.x, S.pos.z, mx, mz, speed);
+      if (s) { S.pos.x = s[0]; S.pos.z = s[1]; }
+      else if (canGo(nx, S.pos.z)) { S.pos.x = nx; }
+      else if (canGo(S.pos.x, nz)) { S.pos.z = nz; }
+    }
+    // face the direction he ACTUALLY moved (the slide direction when
+    // gliding around a rock), smoothed (LUMO) — never snap
+    const ax = S.pos.x - ox, az = S.pos.z - oz;
+    if (Math.hypot(ax, az) > 0.001) {
+      S.heading += shortestAngle(S.heading, Math.atan2(ax, az)) * Math.min(1, dt * 10);
+    }
     if (fisherman) {
       fisherman.position.copy(S.pos);
       fisherman.rotation.y = S.heading;
@@ -1258,35 +1375,22 @@ function updateMovement(dt) {
     fisherman.rotation.z = Math.sin(t * 1.4) * 0.015;
     fisherman.position.y = S.pos.y + Math.sin(t * 1.8) * 0.02;
   }
-  // camera sits behind the CAMERA yaw (LUMO), at the zoom distance — default
-  // 12 m back, height scales with distance (0.58x) so the framing stays the
-  // same at any zoom (12 m -> ~7 m up, 18 m -> ~10.5 m up). It no longer
-  // swings around every time the fisherman turns, and there is NO auto-orbit:
-  // it only moves when the player moves, drags to look, or zooms.
+  // camera sits behind the EFFECTIVE camera yaw, at the zoom distance —
+  // default 12 m back, height scales with distance (0.58x) so the framing
+  // stays the same at any zoom (12 m -> ~7 m up, 18 m -> ~10.5 m up). It
+  // no longer swings around every time the fisherman turns, and there is
+  // NO auto-orbit: it only moves when the player moves, drags to look, or
+  // zooms. And it NEVER auto-zooms: the distance is the player's chosen
+  // S.camDist, period — dodging swings it or lifts it, never pulls it in.
   S.camDist += (S.camDistTarget - S.camDist) * Math.min(1, dt * 6);
-  const camH = S.camDist * 0.58;
+  const camH = S.camDist * 0.58 + S.camLift * (13.5 - S.camDist * 0.58);
   const camPos = new THREE.Vector3(
-    S.pos.x + Math.sin(S.camYaw) * S.camDist, camH,
-    S.pos.z + Math.cos(S.camYaw) * S.camDist);
+    S.pos.x + Math.sin(effYaw) * S.camDist, camH,
+    S.pos.z + Math.cos(effYaw) * S.camDist);
+  keepCameraOut(camPos); // safety net: the dodge target must never sit inside solid geometry
   camTarget.lerp(new THREE.Vector3(S.pos.x, 3.2, S.pos.z), 1 - Math.pow(0.001, dt));
-  // camera collision: if the hut or a pine canopy blocks the line from the
-  // fisherman to the camera, pull the camera in front of the obstacle
-  // instead of letting it swing through the roof/trees
-  {
-    const dir = camPos.clone().sub(camTarget);
-    const dist = dir.length();
-    camRaycaster.set(camTarget, dir.normalize());
-    camRaycaster.far = dist;
-    const hits = camRaycaster.intersectObjects(cameraObstacles, false);
-    if (hits.length) {
-      const d = Math.max(1.6, hits[0].distance - 0.5);
-      camPos.copy(camTarget).addScaledVector(dir, d);
-    }
-    if (camPos.y < 2.6) camPos.y = 2.6;
-    pushOutOfColliders(camPos);
-  }
   camera.position.lerp(camPos, 1 - Math.pow(0.001, dt));
-  pushOutOfColliders(camera.position);
+  keepCameraOut(camera.position); // safety net: the lerp path can cut a corner through the hut
   camera.lookAt(camTarget);
   // nearest unlocked spot (radius = the visible zone disc, ~5 m — the old
   // 4.2 m trigger was smaller than it looked and easy to overshoot)
@@ -1874,6 +1978,12 @@ function animate() {
         const nx = catGroup.position.x + (dx / dist) * speed;
         const nz = catGroup.position.z + (dz / dist) * speed;
         if (isOnIsland(nx, nz) && !blockedAt(nx, nz)) { catGroup.position.x = nx; catGroup.position.z = nz; }
+        else {
+          // same tangent slide as the fisherman — she glides around rocks
+          // and trunks instead of getting stuck behind them
+          const s = trySlide(catGroup.position.x, catGroup.position.z, dx / dist, dz / dist, speed);
+          if (s) { catGroup.position.x = s[0]; catGroup.position.z = s[1]; }
+        }
         catGroup.rotation.y = Math.atan2(dx, dz);
         playCatAnim('walk');
       } else {
@@ -2027,6 +2137,8 @@ window.__PULAU__ = { S, CFG, say, setCamDist, get fisherman() { return fisherman
   get seaweedCount() { return seaweeds.length; }, get foamCount() { return foamPatches.length; },
   get lighthouse() { return lighthouse; }, get sparkleCount() { return sparkleGeo.attributes.position.count; },
   get pineCount() { return pines.length; }, get dragonflyCount() { return dragonflies.length; },
+  get obstacleCount() { return obstacles.length; }, blockedAt, obstacleAt,
+  get camDodge() { return S.camDodge; }, get camLift() { return S.camLift; },
   get groundedIsland() { return typeof seaBase !== 'undefined' && typeof sandRing !== 'undefined'; },
   sayState() {
     const b = document.getElementById('speech-bubble');
@@ -2198,16 +2310,20 @@ async function autotest() {
       S.camYaw = Math.atan2(-(px - fromX), -(pz - fromZ));
       S.keys['arrowup'] = true; if (run) S.keys['shift'] = true;
       let minD = Infinity;
-      for (let i = 0; i < 14; i++) {
+      // headless swiftshader runs at ~1 fps and dt is clamped, so poll
+      // until he actually reaches the trunk (up to 20 s) instead of a
+      // fixed short window — a fixed window flakes when frames are slow
+      for (let i = 0; i < 40; i++) {
         await sleep(500);
         minD = Math.min(minD, Math.hypot(S.pos.x - px, S.pos.z - pz));
+        if (minD < 2.0) break;
       }
       S.keys['arrowup'] = false; S.keys['shift'] = false;
       const endD = Math.hypot(S.pos.x - px, S.pos.z - pz);
       ok('pine trunk solid (' + label + ')', minD >= 1.2 && minD < 2.0, 'minD=' + minD.toFixed(2) + ' endD=' + endD.toFixed(2));
     }
     await walkAtPine(12, 14, 12, 20, false, 'pine (12,14) head-on, walk');
-    await walkAtPine(-8, 20, -8, 14, false, 'pine (-8,20) head-on, walk');
+    await walkAtPine(-8, 20, -8, 17, false, 'pine (-8,20) head-on, walk');
     await walkAtPine(12, 14, 15, 18, true, 'pine (12,14) diagonal, run');
     // cat teleport never lands her inside a trunk: stand the fisherman so
     // the 2 m-behind spot IS the pine (-8,20), then strand the cat far away
@@ -2231,6 +2347,98 @@ async function autotest() {
     const inCanopy = [[-16, -12], [15, -15], [-19, 6], [12, 14], [-8, 20], [20, 2], [-13, -20]]
       .some(([px, pz]) => Math.hypot(cc.x - px, cc.z - pz) < 3.1 && cc.y > 1 && cc.y < 13);
     ok('camera stays out of pine canopies', !inCanopy && camPlayerD >= 3, 'cam=(' + cc.x.toFixed(1) + ',' + cc.y.toFixed(1) + ',' + cc.z.toFixed(1) + ') dist=' + camPlayerD.toFixed(1));
+    // CAMERA NEVER AUTO-ZOOMS (Dell, 2026-12-05): the old raycast pulled
+    // the camera in whenever a canopy blocked the view line, so it zoomed
+    // on its own every time he walked under a tree. Same spot as above
+    // (pine (-8,20) between player and camera): the zoom the player set
+    // must stay, and the camera must stay ~its distance back.
+    {
+      const d12 = Math.hypot(cc.x - S.pos.x, cc.z - S.pos.z);
+      ok('camera never auto-zooms under a pine (12 m kept)', S.camDist === 12 && Math.abs(d12 - 12) < 1.5, 'camDist=' + S.camDist + ' horizDist=' + d12.toFixed(1) + ' dodge=' + S.camDodge.toFixed(2));
+    }
+    window.__PULAU__.setCamDist(18); S.camDist = 18;
+    S.pos.set(-8, 1.2, 17.5); if (fisherman) fisherman.position.copy(S.pos);
+    S.camYaw = 0;
+    window.__PULAU__.camera.position.set(-8, 18 * 0.58, 17.5 + 18);
+    window.__PULAU__.camTarget.set(-8, 3.2, 17.5);
+    await sleep(5000);
+    {
+      const c18 = window.__PULAU__.camera.position;
+      const d18 = Math.hypot(c18.x - S.pos.x, c18.z - S.pos.z);
+      const inCanopy18 = [[-16, -12], [15, -15], [-19, 6], [12, 14], [-8, 20], [20, 2], [-13, -20]]
+        .some(([px, pz]) => Math.hypot(c18.x - px, c18.z - pz) < 3.1 && c18.y > 1 && c18.y < 13);
+      ok('camera never auto-zooms under a pine (18 m kept)', S.camDist === 18 && Math.abs(d18 - 18) < 1.5 && !inCanopy18, 'camDist=' + S.camDist + ' horizDist=' + d18.toFixed(1) + ' inCanopy=' + inCanopy18);
+    }
+    window.__PULAU__.setCamDist(12); S.camDist = 12; // restore the default
+    // EVERYTHING solid (Dell, 2026-12-05): the old blockedAt only knew the
+    // hut + pine trunks — he walked through shore rocks, dock posts and
+    // lantern poles. Walk straight at each kind: he must reach it but
+    // never enter its radius.
+    async function walkAt(x, z, r, fromX, fromZ, camYawV, label) {
+      S.pos.set(fromX, 1.2, fromZ); if (fisherman) fisherman.position.copy(S.pos);
+      S.camYaw = camYawV; S.camDodge = 0;
+      S.keys['arrowup'] = true;
+      let minD = Infinity;
+      // poll until he actually reaches the obstacle (up to 20 s) — headless
+      // runs at ~1 fps, so a fixed short window flakes when frames are slow
+      for (let i = 0; i < 40; i++) {
+        await sleep(500);
+        minD = Math.min(minD, Math.hypot(S.pos.x - x, S.pos.z - z));
+        if (minD < r + 0.5) break;
+      }
+      S.keys['arrowup'] = false;
+      const endD = Math.hypot(S.pos.x - x, S.pos.z - z);
+      ok('solid: ' + label, minD >= r && minD < r + 1.5, 'minD=' + minD.toFixed(2) + ' endD=' + endD.toFixed(2) + ' r=' + r);
+    }
+    await walkAt(23, -8, 3.25, 23, -2, 0, 'shore rock (23,-8) head-on');
+    await walkAt(2, 28, 0.87, 2, 25, Math.PI, 'dock post (2,28) head-on');
+    await walkAt(3, 26, 0.77, 3, 23, Math.PI, 'lantern pole (3,26) head-on');
+    await walkAt(-8, -16, 3.7, -8, -9, 0, 'hut wall head-on (box, min dist ~3.8)');
+    // SLIDE, don't stop dead ("kaku"): walk at the shore rock OFF-CENTER
+    // (aim 1.5 m beside its middle) — he must glide around it along the
+    // tangent, still moving sideways while in contact, never entering it.
+    // (The first version of this test started at (27,-3) — in the SEA,
+    // hypot 27.2 > walkable 24.8 — so he could not move at all. The start
+    // here is (24,-2), on the island.)
+    {
+      const rx = 23, rz = -8, rr = 3.25;
+      const startX = 24, startZ = -4, aimX = 24.5, aimZ = -8; // on-island start, aim 1.5 m beside the rock's middle
+      const dx = aimX - startX, dz = aimZ - startZ;
+      const dl = Math.hypot(dx, dz);
+      S.pos.set(startX, 1.2, startZ); if (fisherman) fisherman.position.copy(S.pos);
+      S.camYaw = Math.atan2(-(dx / dl), -(dz / dl)); S.camDodge = 0;
+      const sx0 = S.pos.x, sz0 = S.pos.z;
+      S.keys['arrowup'] = true; S.keys['shift'] = true; // run: headless swiftshader crawls (~0.1 fps looking south into the sunset), so cover the 0.9 m to the rock in as few frames as possible
+      let minD = Infinity, lat = 0;
+      for (let i = 0; i < 90; i++) {
+        await sleep(500);
+        minD = Math.min(minD, Math.hypot(S.pos.x - rx, S.pos.z - rz));
+        // lateral displacement off the approach line (cross product)
+        lat = Math.abs((S.pos.x - sx0) * (dz / dl) - (S.pos.z - sz0) * (dx / dl));
+        if (lat > 0.5 && minD < rr + 1) break;
+      }
+      S.keys['arrowup'] = false; S.keys['shift'] = false;
+      const moved = Math.hypot(S.pos.x - sx0, S.pos.z - sz0);
+      ok('slide: glides around the rock instead of stopping dead', minD >= rr && lat > 0.5 && moved > 2, 'minD=' + minD.toFixed(2) + ' lateral=' + lat.toFixed(2) + ' moved=' + moved.toFixed(2));
+    }
+    // cat respects the same obstacle list AND slides around a rock: she
+    // starts south of the shore rock (23,-8), the fisherman waits north of
+    // it — her straight path crosses the rock's circle, so she must glide
+    // around it and still catch up, never entering it.
+    {
+      S.pos.set(20, 1.2, -2); if (fisherman) fisherman.position.copy(S.pos);
+      window.__PULAU__.catGroup.position.set(20, 1.2, -12);
+      let minD = Infinity, caughtUp = false;
+      for (let i = 0; i < 90; i++) {
+        await sleep(500);
+        const cp = window.__PULAU__.catGroup.position;
+        minD = Math.min(minD, Math.hypot(cp.x - 23, cp.z - (-8)));
+        if (Math.hypot(cp.x - S.pos.x, cp.z - S.pos.z) < 3) { caughtUp = true; break; }
+      }
+      const cp = window.__PULAU__.catGroup.position;
+      const catD = Math.hypot(cp.x - S.pos.x, cp.z - S.pos.z);
+      ok('cat slides around the rock and catches up', minD >= 3.25 && caughtUp, 'minD=' + minD.toFixed(2) + ' catPlayerD=' + catD.toFixed(2));
+    }
     // restore the opening view for the final screenshot (smaller fisherman
     // at default zoom — he must no longer dominate the frame)
     S.pos.set(0, 1.2, 6); if (fisherman) fisherman.position.copy(S.pos);

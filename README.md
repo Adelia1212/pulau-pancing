@@ -26,6 +26,12 @@ the same day to just "FISHING SURVIVAL" (Dell's decision — Boy & Annisa are
 the characters in the game, not the title); the GitHub repo stays
 `Adelia1212/pulau-pancing` and the Pages URL is unchanged.
 
+## Fixes — movement, camera, everything solid (2026-12-05)
+- **Movement (LUMO formula):** camera-relative — W walks away from the camera, S toward it, D screen-right, A screen-left, at any camera yaw; the fisherman turns smoothly toward his actual direction of travel.
+- **Camera NEVER auto-zooms:** the old raycast pulled the camera in whenever a pine canopy blocked the view, so it zoomed on its own every time he walked under a tree. That pull-in is gone. The zoom the player chose (default 12 m, wheel / `+` / `-` / pinch 8–18 m) is kept exactly; a blocked view is dodged by swinging the camera around the player (same distance) or, if no swing clears it, by lifting it above the obstacle. Canopies never trigger anything — only solid trunks and hut walls count.
+- **Everything solid:** one obstacle list (hut, pine trunks, shore rocks, dock posts, lantern poles, lighthouse rock, boat hull) blocks the fisherman AND the cat. Bushes and flowers stay walkable. When a move is blocked he **slides** along the obstacle's tangent instead of stopping dead — the character goes around rocks and trees like a real person would.
+- **Sizes:** fisherman 1.7 m (was 1.9 m), cat +15% (head ~0.44 m above paws).
+
 ## Files
 - `index.html` — the whole game (Three.js r160, local files only, no CDN)
 - `three.module.js` — Three.js r160 (copied from the Skyfall build)
