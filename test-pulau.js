@@ -353,16 +353,28 @@ check('car is not blocked by its own obstacle (carCanGo ignores carObstacle)',
 // 14 procedural people (6 lying on towels, 4 standing chatting, 4 sitting
 // chatting), men and women mixed (women: long hair + swimsuit, men: short
 // hair + trunks + bare chest), 5 umbrellas, all solid, chatters idle-animate.
-check('beach crowd exists (14 people: 6 lying, 4 standing, 4 sitting, men + women)',
-  (html.match(/pose: 'lie'/g) || []).length === 6 &&
-  (html.match(/pose: 'stand'/g) || []).length === 4 &&
-  (html.match(/pose: 'sit'/g) || []).length === 4 &&
-  (html.match(/gender: 'f'/g) || []).length >= 6 &&
-  (html.match(/gender: 'm'/g) || []).length >= 6);
+check('beach crowd exists (41 people: 12 lying, 8 standing, 8 sitting, 13 walking, men + women)',
+  (html.match(/pose: 'lie'/g) || []).length === 12 &&
+  (html.match(/pose: 'stand'/g) || []).length === 8 &&
+  (html.match(/pose: 'sit'/g) || []).length === 8 &&
+  (html.match(/pose: 'walk'/g) || []).length === 13 &&
+  (html.match(/gender: 'f'/g) || []).length >= 18 &&
+  (html.match(/gender: 'm'/g) || []).length >= 18);
 check('beachgoers are procedural people (long hair for women, trunks for men) + umbrellas',
   html.includes('function makeBeachgoer(o)') && html.includes('long hair down the back') &&
   html.includes('function makeBeachUmbrella(x, z, color)') &&
-  (html.match(/makeBeachUmbrella\(/g) || []).length === 6); // 1 def + 5 calls
+  (html.match(/makeBeachUmbrella\(/g) || []).length === 9); // 1 def + 8 calls
+// Walkers stroll the beach (not just standing still): they move along a lane,
+// turn around at the ends, swing legs/arms in a gait, and their obstacle
+// follows them. Lanes at z<939 run the full beach; lanes at z>=939 are split
+// left/right of the pier.
+check('walkers stroll the beach (move, turn, gait, obstacle follows)',
+  html.includes("pose: 'walk'") && html.includes('walk: { x1:') &&
+  html.includes("if (b.pose === 'walk' && b.walk) {") &&
+  html.includes('b.group.position.x = nx;') &&
+  html.includes('b.group.rotation.y = (b.walkDir || 1) > 0 ? Math.PI / 2 : -Math.PI / 2;') &&
+  html.includes('b.legL.rotation.x = sw;') && html.includes('b.legR.rotation.x = -sw;') &&
+  html.includes('if (b.obstacle) { b.obstacle.x = nx; b.obstacle.z = w.z; }'));
 // The crowd must be created AFTER `obstacles` exists — creating it at the
 // top level threw a Temporal Dead Zone error that killed the whole script,
 // so the character download never started and the loading screen stuck at 0%
@@ -373,7 +385,8 @@ check('beach crowd is created after `obstacles` exists (no TDZ — loading must 
   html.indexOf('const obstacles = [') < html.indexOf('initBeachgoers();') &&
   !html.includes('BEACHGOER_SPOTS.forEach(makeBeachgoer);\n// umbrellas'));
 check('beachgoers are solid and chatters idle-animate (bob, head tilt, gesture)',
-  html.includes("obstacles.push({ kind: 'circle', x: o.x, z: o.z, r: o.pose === 'lie' ? 0.9 : 0.45 });") &&
+  html.includes("const ob = { kind: 'circle', x: o.x, z: o.z, r: o.pose === 'lie' ? 0.9 : 0.45 };") &&
+  html.includes('obstacles.push(ob);') &&
   html.includes("obstacles.push({ kind: 'circle', x, z, r: 0.18 }); // the pole blocks walking") &&
   html.includes('b.group.position.y = b.baseY + Math.sin(t * 1.6) * 0.02;') &&
   html.includes('b.head.rotation.z = Math.sin(t * 1.1) * 0.12;') &&
