@@ -962,6 +962,59 @@ function boyCityRebuildPlot(entry) {
 // Create all plots + buildings. Called AFTER `obstacles` exists (see the
 // call site next to initBeachgoers) — otherwise the obstacle push hits
 // the same Temporal Dead Zone that broke the loading screen.
+// The OUTER CITY fence: the boundary of Boy's territory (Dell 2026-12-05).
+// Square centred on the plots (-37.5,-37.5), half 112.5 m — it encloses all
+// 7 plots (with their yard fences) with ~25 m margin. Tall wooden palisade
+// walls (sunk 0.5 m so they never float on uneven ground), a wide gate on
+// the south side (x=0, facing the beach/road, 8 m — the car drives through),
+// and a dirt main street from the gate north through the city at x=0,
+// between the plot columns, so the buildings stand in neat rows along it.
+const BOY_CITY_OUTER_HALF = 112.5;
+const BOY_CITY_OUTER_CX = -37.5, BOY_CITY_OUTER_CZ = -37.5;
+const BOY_CITY_OUTER_GATE_HALF = 4; // the city gate is 8 m wide (car fits)
+function boyCityOuterFence() {
+  const g = new THREE.Group();
+  const wallM = boyCityMat(0x7a4a21), railM = boyCityMat(0x5d3a1a), postM = boyCityMat(0x6b4226);
+  const cx = BOY_CITY_OUTER_CX, cz = BOY_CITY_OUTER_CZ, h = BOY_CITY_OUTER_HALF;
+  // one wall segment: a tall thin wooden box + a darker top rail, sunk 0.5 m
+  const wall = (x1, z1, x2, z2) => {
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
+    const y = groundY(mx, mz) - 0.5;
+    const w = new THREE.Mesh(new THREE.BoxGeometry(len, 3, 0.4), wallM);
+    w.position.set(mx, y + 1.5, mz);
+    w.rotation.y = Math.atan2(-(z2 - z1), x2 - x1);
+    w.castShadow = true; g.add(w);
+    const r = new THREE.Mesh(new THREE.BoxGeometry(len, 0.25, 0.6), railM);
+    r.position.set(mx, y + 3, mz);
+    r.rotation.y = w.rotation.y;
+    r.castShadow = true; g.add(r);
+  };
+  // north + west + east walls (full); south wall in two segments (the gate)
+  wall(cx - h, cz - h, cx + h, cz - h); // north
+  wall(cx - h, cz - h, cx - h, cz + h); // west
+  wall(cx + h, cz - h, cx + h, cz + h); // east
+  wall(cx - h, cz + h, 0 - BOY_CITY_OUTER_GATE_HALF, cz + h); // south-left
+  wall(0 + BOY_CITY_OUTER_GATE_HALF, cz + h, cx + h, cz + h); // south-right
+  // corner posts
+  for (const [x, z] of [[cx - h, cz - h], [cx + h, cz - h], [cx - h, cz + h], [cx + h, cz + h]]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 3.6, 8), postM);
+    p.position.set(x, groundY(x, z) + 1.3, z); p.castShadow = true; g.add(p);
+  }
+  // the city gate: two tall posts + a lintel beam across the top
+  const gy = groundY(0, cz + h);
+  for (const x of [-BOY_CITY_OUTER_GATE_HALF, BOY_CITY_OUTER_GATE_HALF]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 4.2, 8), postM);
+    p.position.set(x, gy + 1.6, cz + h); p.castShadow = true; g.add(p);
+  }
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(BOY_CITY_OUTER_GATE_HALF * 2 + 1.2, 0.5, 0.5), railM);
+  lintel.position.set(0, gy + 3.8, cz + h); lintel.castShadow = true; g.add(lintel);
+  // the main street: a dirt road from the gate north through the city (x=0)
+  const street = new THREE.Mesh(new THREE.BoxGeometry(6, 0.15, h * 2), boyCityMat(0xb59a6a, 1));
+  street.position.set(0, groundY(0, cz) + 0.05, cz);
+  street.receiveShadow = true; g.add(street);
+  return g;
+}
 function boyCityInit() {
   if (boyCityInit.done) return; boyCityInit.done = true;
   for (const plot of BOY_CITY_PLOTS) {
@@ -971,6 +1024,21 @@ function boyCityInit() {
     boyCityPlots.push(entry);
     boyCityRebuildPlot(entry);
   }
+  // the outer city fence + its solid sides (the gate gap stays open)
+  const outer = boyCityOuterFence();
+  scene.add(outer);
+  const cx = BOY_CITY_OUTER_CX, cz = BOY_CITY_OUTER_CZ, h = BOY_CITY_OUTER_HALF, g = BOY_CITY_OUTER_GATE_HALF, t = 0.4;
+  // The gate sits at x=0 but the fence centre is x=-37.5, so the two south
+  // segments are NOT symmetric: left runs -150..-4 (centre -77, half 73),
+  // right runs +4..+75 (centre 39.5, half 35.5).
+  boyCityOuterObstacles = [
+    { kind: 'box', cx, cz: cz - h, hx: h, hz: t }, // north
+    { kind: 'box', cx: -77, cz: cz + h, hx: 73, hz: t }, // south-left
+    { kind: 'box', cx: 39.5, cz: cz + h, hx: 35.5, hz: t }, // south-right
+    { kind: 'box', cx: cx - h, cz, hx: t, hz: h }, // west
+    { kind: 'box', cx: cx + h, cz, hx: t, hz: h }, // east
+  ];
+  for (const o of boyCityOuterObstacles) obstacles.push(o);
   boyCityCreatePanel();
 }
 // Build / upgrade actions (from the panel button). Instant for now — no

@@ -989,6 +989,15 @@ check('fence has a GATE so Boy can freely go in and out of the city (Dell 2026-1
   html.includes('entry.fenceObstacles = boyCityFenceObstacles(entry.slot.x, entry.slot.z, BOY_CITY_FENCE_HALF);') &&
   html.includes('const cx = entry.slot.x, cz = entry.slot.z, half = BOY_CITY_FENCE_HALF;') &&
   html.includes("if (Math.abs(dx) >= half + 0.5 || Math.abs(dz) >= half + 0.5) return;"));
+check('OUTER city fence (Dell 2026-12-05: "pagar luar kota bukan pagar plot bangunan... batas wilayah yang dimiliki boy") — palisade around the whole city, wide gate on the south side (car fits), main street from the gate north so buildings stand in neat rows',
+  html.includes('const BOY_CITY_OUTER_HALF = 112.5;') &&
+  html.includes('function boyCityOuterFence()') &&
+  html.includes('const BOY_CITY_OUTER_GATE_HALF = 4;') &&
+  html.includes('// the city gate: two tall posts + a lintel beam across the top') &&
+  html.includes('// the main street: a dirt road from the gate north through the city (x=0)') &&
+  html.includes('boyCityOuterObstacles = [') &&
+  html.includes("{ kind: 'box', cx: -77, cz: cz + h, hx: 73, hz: t }, // south-left") &&
+  html.includes("{ kind: 'box', cx: 39.5, cz: cz + h, hx: 35.5, hz: t }, // south-right"));
 check('boy city: build pays 100 and sets Lv1, upgrade pays 200 and sets Lv2 (max), levels persist to localStorage',
   html.includes('function boyCityBuild(entry)') && html.includes('S.coins -= BOY_CITY_BUILD_COST;') &&
   html.includes('entry.level = 1;') &&
