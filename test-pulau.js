@@ -74,7 +74,10 @@ check('cat anims used', ['cat_idle', 'cat_walk', 'fox_mon_xiaohuli_01_sit'].ever
 check('cat 2K fallback texture', html.includes('cat-basecolor-2k.png'));
 check('sunset sky has pink mid band', html.includes('0xe87a9e'));
 check('ocean is BLUE, not mauve (Dell 2026-12-05)', html.includes('color: 0x1f7fc8') && !html.includes('water: 0xa86a96') && !html.includes('color: 0xa86a96'));
-check('every day-phase water color is blue (B > R)', ['water: 0x16365e', 'water: 0x4a8ec8', 'water: 0x2f8fd8', 'water: 0x1f7fc8', 'water: 0x2a6cb8'].every((w) => html.includes(w)));
+check('every day-phase water color is blue (B > R)', ['water: 0x1d4a7a', 'water: 0x4a8ec8', 'water: 0x2f8fd8', 'water: 0x1f7fc8', 'water: 0x2a6cb8'].every((w) => html.includes(w)));
+check('the sun SETS at night (yellow disc + orange glow parked on the horizon all night painted the sky red-orange at NIGHT 03:55 — Dell saw it live 2026-12-05)', html.includes('sunDisc.visible = elev > 0.05;') && html.includes('sunGlow.visible = elev > 0.05;') && html.includes('moonDisc.visible = nightK > 0.05;'));
+check('lights go cool blue at night (fixed warm hemi/fill washed the dark water maroon)', html.includes('hemi.color.set(0xffd9a0).lerp(NIGHT_BLUE, nightK)') && html.includes('fillLight.color.set(0xffb0a8).lerp(NIGHT_BLUE, nightK)') && html.includes('sun.color.set(0xffb347).lerp(NIGHT_BLUE, nightK)'));
+check('nightK defined once, before the lights use it', (html.match(/const nightK =/g) || []).length === 1);
 check('water ignores fog (fog painted the far sea pink/orange/purple — Dell saw it live 2026-12-05)', html.includes('color: 0x1f7fc8, transparent: true, opacity: 0.85, shininess: 140, specular: 0xffc46b, fog: false')); 
 check('waves are 4 layered directional swells (real ocean, not 2 flat ripples)', ['* 0.42', '* 0.26', '* 0.12', '* 0.05'].every((a) => html.includes(a)) && !html.includes('Math.sin(x * 0.08 + elapsed * 0.9)'));
 check('vertex loop uses the single waveHeight formula (foam/boat/bobber ride the same waves)', html.includes('pos.array[i * 3 + 2] = waveHeight(x, -y);'));
