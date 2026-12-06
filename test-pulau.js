@@ -40,8 +40,8 @@ if (end < 0) { console.log('FAIL CFG braces unbalanced'); process.exit(1); }
 const CFG = eval('(' + html.slice(i, end + 1) + ')');
 
 // ---- checks ----
-check('island radius sane', CFG.islandRadius >= 20 && CFG.islandRadius <= 35, 'r=' + CFG.islandRadius);
-check('dock beyond island edge', CFG.dockEndZ > CFG.islandRadius, 'dock=' + CFG.dockEndZ);
+check('island radius sane (ChatGPT island, R=1000)', CFG.islandRadius >= 500 && CFG.islandRadius <= 1500, 'r=' + CFG.islandRadius);
+check('pier runs from the beach out over the sea (z0 939 -> z1 979.5, past the waterline ~971)', html.includes('z0: 939') && html.includes('z1: 979.5') && html.includes('spotZ: 977'));
 check('walk slower than run', CFG.walkSpeed < CFG.runSpeed && CFG.walkSpeed >= 4);
 check('day length 2-6 min', CFG.dayLengthSec >= 120 && CFG.dayLengthSec <= 360, CFG.dayLengthSec + 's');
 check('reel fight has a timeout (bite window reachable)', CFG.biteMinSec < CFG.biteMaxSec && CFG.reelTimeoutSec >= 10, CFG.reelTimeoutSec + 's');
@@ -90,24 +90,24 @@ check('water specular is COOL pale blue, not warm orange (orange specular 0xffc4
 check('sun climbs HIGH in the morning (old: z=-300, y 6..51, only ~8 degrees up at 09:36 so the scene read as sunset — Dell screenshot 2026-12-05)', html.includes('10 + elev * 90, -180') && html.includes('.setZ(-181)'));
 check('sun glow follows the disc (not left behind at z=-301)', !html.includes('.setZ(-301)'));
 check('waves are 4 layered directional swells (real ocean, not 2 flat ripples)', ['* 0.42', '* 0.26', '* 0.12', '* 0.05'].every((a) => html.includes(a)) && !html.includes('Math.sin(x * 0.08 + elapsed * 0.9)'));
-check('vertex loop uses the single waveHeight formula (foam/boat/bobber ride the same waves)', html.includes('pos.array[i * 3 + 2] = waveHeight(x, -y);'));
+check('vertex loop uses the single waveHeight formula (world coords, pier-centred plane, fades at the edge so the seam with the flat far ocean is invisible)', html.includes('pos.array[i * 3 + 2] = waveHeight(wx, wz) * fade;') && html.includes('const wx = x + water.position.x, wz = -y + water.position.z;'));
 check('water is see-through (underwater visible)', html.includes('opacity: 0.85'));
 check('low sunset sun in frame', html.includes('elev * 90'));
 check('lighthouse present', html.includes('lighthouse') && html.includes('lighthouseBeam'));
-check('distant islands with houses', html.includes('distantIsland') && html.includes('tinyHouse'));
+check('distant house-islands REMOVED (they would sit inside the ChatGPT island)', !html.includes('function distantIsland') && !html.includes('function tinyHouse') && !html.includes('distantIsland('));
 check('seaweed silhouettes', html.includes('seaweeds') && html.includes('0x5a3a72'));
 check('foam patches + sparkles', html.includes('foamPatches') && html.includes('sparkles'));
 check('warm fill light', html.includes('fillLight'));
-check('pine trees (layered firs)', html.includes('pineTree') && html.includes('pines'));
-check('lush bushes + shore rocks', html.includes('bushes') && html.includes('shoreRocks'));
+check('ChatGPT forest (174 trees + 69 boulders, deterministic seed)', html.includes("from './boy-annisa/island-terrain.js'") && html.includes('createBoyAnnisaIsland(scene') && html.includes("o.name === 'BoyAnnisa_Tree'"));
+check('ChatGPT forest boulders are solid, bushes walkable (bushes never enter the obstacle list)', html.includes("o.name === 'BoyAnnisa_Rock'") && html.includes('forestSolids.map((s) => ({ kind: \'circle\', x: s.x, z: s.z, r: s.r + PLAYER_R }))'));
 check('mist + dragonflies', html.includes('mists') && html.includes('dragonflies'));
 // ---- grounded coastal island (2026-12-05: Dell objected to a floating island) ----
 check('no "Floating Island" text anywhere', !/floating island/i.test(html));
 check('no "terapung" anywhere (visible text, comments, code)', !/terapung/i.test(html));
 check('no floating underside (no rockCone / magic crystals)', !html.includes('rockCone') && !html.includes('floats on magic') && !html.includes('crystalMat'));
-check('island grounded: sand beach ring at waterline', html.includes('sandRing') && html.includes('sandRing.position.y = -2.0'));
-check('island grounded: rock base into the sea', html.includes('seaBase') && html.includes('seaBase.position.y = -10.5'));
-check('distant islets sit in the sea, not floating', html.includes('Distant sea islets') && !html.includes('Distant mini floating islands'));
+check('island grounded: ChatGPT terrain rises from the seabed (beach -2.5 to seabed -12, sea at -2.2)', html.includes('createBoyAnnisaIsland(scene') && html.includes('waterLevel: -2.2'));
+check('island grounded: terrain module imported from boy-annisa (the audited ChatGPT file)', html.includes("import { createBoyAnnisaIsland } from './boy-annisa/island-terrain.js'"));
+check('distant sea islets REMOVED (they would sit inside the ChatGPT island)', html.includes('Distant sea islets: REMOVED'));
 check('dock posts reach into the water', html.includes('post.position.set(x, -0.5, z)'));
 check('title says FISHING SURVIVAL (land game, not an island)', html.includes('<title>FISHING SURVIVAL</title>'));
 check('cat follow/sit behavior', html.includes('playCatAnim') && html.includes("playCatAnim('sit')") && html.includes("playCatAnim('walk')"));
@@ -139,26 +139,26 @@ check('camera NEVER auto-zooms: no raycast pull-in anywhere',
   !html.includes('pushOutOfColliders') && !html.includes('hits[0].distance - 0.5') && !html.includes('Math.max(1.6,'));
 check('camera dodges by yaw swing (same distance) or lift, never pull-in',
   html.includes('viewBlocked') && html.includes('pointInCanopy') && html.includes('DODGE_STEPS') &&
-  html.includes('needDodge') && html.includes('S.camLift') && html.includes('13.5 - S.camDist * 0.58'));
-check('canopies are NOT view blockers (only trunks + hut walls)',
-  html.includes("kind: 'cyl', x: p.position.x, z: p.position.z, r: 0.45 * (p.userData.pineS || 1)") &&
+  html.includes('needDodge') && html.includes('S.camLift') && html.includes('12 - S.camDist * 0.58'));
+check('canopies are NOT view blockers (only trunks/boulders + hut walls)',
+  html.includes("...forestSolids.map((s) => ({ kind: 'cyl', x: s.x, z: s.z, r: s.r, y0: s.y0, y1: s.y1 }))") &&
   html.includes('canopyCyls') &&
-  !/viewBlockers\s*=\s*\[[^\]]*3\.1/.test(html));
+  html.includes("forestSolids.filter((s) => s.tree).map((s) => ({ x: s.x, z: s.z, r: 10 * s.s"));
 check('dodge is smoothed and camera-only (movement stays on the player yaw)',
   html.includes('camDodge: 0') && html.includes('S.camDodge += (needDodge - S.camDodge)') &&
   html.includes('const effYaw = S.camYaw + S.camDodge') && html.includes('fwdX = -Math.sin(S.camYaw)') &&
   !html.includes('fwdX = -Math.sin(effYaw)'));
-check('autotest covers no-zoom under a pine at 12 m and 18 m',
-  html.includes('camera never auto-zooms under a pine (12 m kept)') && html.includes('camera never auto-zooms under a pine (18 m kept)'));
+check('autotest covers no-zoom under a tree at 12 m and 18 m',
+  html.includes('camera never auto-zooms under a tree (12 m kept)') && html.includes('camera never auto-zooms under a tree (18 m kept)'));
 check('camera keep-out safety net (lerp path can cut a corner through the hut)',
   html.includes('function keepCameraOut(p)') && html.includes('keepCameraOut(camPos)') && html.includes('keepCameraOut(camera.position)'));
-check('player cannot walk through hut / pine trunks (unified obstacle list)', html.includes('blockedAt') && html.includes('obstacleAt') && html.includes("kind: 'box', cx: -8, cz: -16, hx: 3.9, hz: 3.8"));
+check('player cannot walk through hut / tree trunks (unified obstacle list)', html.includes('blockedAt') && html.includes('obstacleAt') && html.includes("kind: 'box', cx: PIER.hutX, cz: PIER.hutZ, hx: 3.9, hz: 3.8"));
 check('clock + phase from one time source (phaseInfo)', html.includes('phaseInfo') && html.includes('isNight() { return phaseInfo(S.time).night; }'));
 check('clock refreshed every frame in updateSky', html.includes("$('clock-line').textContent = clockText()"));
 check('fishing zones + zone disc + arrow (dock ring at the edge, radius 3; rock 5)', html.includes('radius: 3') && html.includes('radius: 5') && html.includes('zoneDisc') && html.includes('sp.arrow'));
 check('cast prompt element + shown in zone', html.includes('id="cast-prompt"') && html.includes("const inZone = !!S.currentSpot"));
 check('cat follows faster than walk + teleports when >15 m behind', html.includes('dist > 15') && html.includes('Math.min(13, Math.max(7, dist * 0.9))'));
-check('boat seated low in the water (y -2.7, rides waveHeight)', html.includes('distantBoat.position.set(-30, -2.7, -40)') && html.includes('waveHeight(distantBoat.position.x, distantBoat.position.z)'));
+check('boat seated low in the water (y -2.7, rides waveHeight)', html.includes('distantBoat.position.set(PIER.boatX, -2.7, PIER.boatZ)') && html.includes('waveHeight(distantBoat.position.x, distantBoat.position.z)'));
 check('fishing gloves on hand bones (mitten-hand fix)', html.includes('gloveMat') && html.includes('mitten') && html.includes('mixamorigLeftHandMiddle4'));
 check('3D rod gripped in both hands while fishing', html.includes('rodGroup') && html.includes('rodLine') && html.includes("S.fishState === 'casting'"));
 check('autotest covers idle pose / ring zone / rod / cat / clock / camera',
@@ -280,9 +280,9 @@ check('camera zoom constants (default 12, min 8, max 18)',
   html.includes('CAM_DIST_DEFAULT = 12') && html.includes('CAM_DIST_MIN = 8') && html.includes('CAM_DIST_MAX = 18'));
 check('camera distance state (camDist + camDistTarget)',
   html.includes('camDist: CAM_DIST_DEFAULT') && html.includes('camDistTarget: CAM_DIST_DEFAULT'));
-check('camera sits at the zoom distance, height scales 0.58x',
+check('camera sits at the zoom distance, height scales 0.58x above the ground (terrain-relative, not absolute)',
   html.includes('S.pos.x + Math.sin(effYaw) * S.camDist') && html.includes('S.pos.z + Math.cos(effYaw) * S.camDist') &&
-  html.includes('const camH = S.camDist * 0.58'));
+  html.includes('const camH = S.pos.y + S.camDist * 0.58'));
 check('old fixed camera distance gone',
   !html.includes('Math.sin(S.camYaw) * 8') && !html.includes('Math.cos(S.camYaw) * 8'));
 check('zoom clamped 8–18 m (setCamDist)',
@@ -318,24 +318,26 @@ check('autotest covers zoom (default / clamps / 18 m position / height)',
 // canopy and let the cat teleport INTO a trunk (the teleport spot had no
 // blockedAt check). Trunk radius is now per-pine: trunk + player radius,
 // min 1.2 m; the cat teleport falls back to the player when its spot is blocked.
-check('pine trunk radius is per-pine (trunk + player, min 1.2 m)',
-  html.includes('g.userData.trunkR = Math.max(1.2, 0.45 * s + 0.65)') &&
-  html.includes("r: p.userData.trunkR || 1.2")); 
+check('ChatGPT tree trunk radius is per-tree (3.2 * scale + player radius)',
+  html.includes('r: 3.2 * s') && html.includes('r: s.r + PLAYER_R'));
 check('old 0.9 m trunk radius gone', !html.includes('z - p.position.z) < 0.9'));
 check('cat teleport checks blockedAt (never lands in a trunk)',
   html.includes('if (isOnIsland(bx, bz) && !blockedAt(bx, bz))'));
-check('autotest walks at pines and asserts trunks stay solid',
-  html.includes('pine trunk solid') && html.includes('walkAtPine'));
+check('autotest walks at trees and asserts trunks stay solid',
+  html.includes('tree trunk solid') && html.includes('walkAtTree'));
 check('autotest covers cat teleport avoiding trunks',
   html.includes('cat teleport avoids the trunk'));
-check('autotest covers camera staying out of pine canopies',
-  html.includes('camera stays out of pine canopies'));
+check('autotest covers camera staying out of tree canopies',
+  html.includes('camera stays out of tree canopies'));
 (function () {
-  const trunkR = (s) => Math.max(1.2, 0.45 * s + 0.65);
+  // ChatGPT trees: trunk radius 3.2 * scale, stop distance = trunk + player (0.65).
+  // Tree 1 (scale 0.92): trunk 2.94, stop 3.59. Tree 2 (scale 1.15): trunk 3.68, stop 4.33.
+  const trunkR = (s) => 3.2 * s;
+  const stopD = (s) => 3.2 * s + 0.65;
   const close = (a, b) => Math.abs(a - b) < 1e-9;
-  check('trunk radius: biggest pine (s=1.25) -> ~1.21 m', close(trunkR(1.25), 1.2125), 'got ' + trunkR(1.25).toFixed(3));
-  check('trunk radius: small pine (s=0.9) -> 1.2 m floor', trunkR(0.9) === 1.2, 'got ' + trunkR(0.9));
-  check('trunk radius: every pine >= 1.2 m', [1.25, 1.05, 0.95, 1.15, 1.0, 0.9, 1.1].every((s) => trunkR(s) >= 1.2));
+  check('trunk radius: tree 1 (s=0.92) -> 2.94 m, stop 3.59 m', close(trunkR(0.92), 2.944) && close(stopD(0.92), 3.594), 'trunk=' + trunkR(0.92).toFixed(2) + ' stop=' + stopD(0.92).toFixed(2));
+  check('trunk radius: tree 2 (s=1.15) -> 3.68 m, stop 4.33 m', close(trunkR(1.15), 3.68) && close(stopD(1.15), 4.33), 'trunk=' + trunkR(1.15).toFixed(2) + ' stop=' + stopD(1.15).toFixed(2));
+  check('trunk radius: every tree >= 2 m (smallest scale 0.65)', [0.65, 0.92, 1.15, 1.65].every((s) => trunkR(s) >= 2));
 })();
 
 // ---- fisherman height 1.7 m (2026-12-05, Dell: too big at 1.9 m) ----
@@ -365,13 +367,14 @@ check('autotest asserts cat +15%', html.includes('cat scaled +15%'));
 // And when a move is blocked he SLIDES along the tangent (trySlide) instead
 // of stopping dead ("kaku") — the character goes AROUND the rock, like a
 // real person would. Player and cat share the same list and the same slide.
-check('one obstacle list for player + cat (hut, pines, rocks, posts, poles, lighthouse, boat)',
-  html.includes('const obstacles = [') && html.includes("kind: 'box', cx: -8, cz: -16, hx: 3.9, hz: 3.8") &&
-  html.includes('shoreRocks.map') && html.includes('[[-2, 28], [2, 28], [-2, 36], [2, 36]]') &&
-  html.includes('[[-3, 26], [3, 26], [-20, 8], [20, 8]]') &&
-  html.includes("x: -28, z: -108, r: 7 + PLAYER_R") && html.includes("x: -30, z: -40, r: 2.5 + PLAYER_R"));
+check('one obstacle list for player + cat (hut, ChatGPT forest, pier posts, lantern poles, lighthouse, boat)',
+  html.includes('const obstacles = [') && html.includes("kind: 'box', cx: PIER.hutX, cz: PIER.hutZ, hx: 3.9, hz: 3.8") &&
+  html.includes('forestSolids.map((s) => ({ kind: \'circle\', x: s.x, z: s.z, r: s.r + PLAYER_R }))') &&
+  html.includes('[[-2, 945], [2, 945], [-2, 960], [2, 960], [-2, 975], [2, 975]]') &&
+  html.includes('[[-3, 945], [3, 945], [-20, 935], [20, 935]]') &&
+  html.includes("x: PIER.lightX, z: PIER.lightZ, r: 7 + PLAYER_R") && html.includes("x: PIER.boatX, z: PIER.boatZ, r: 2.5 + PLAYER_R"));
 check('obstacle radii include the player radius (0.65 m)',
-  html.includes('const PLAYER_R = 0.65') && html.includes('rk.geometry.parameters.radius + PLAYER_R') &&
+  html.includes('const PLAYER_R = 0.65') && html.includes('r: s.r + PLAYER_R') &&
   html.includes('0.22 + PLAYER_R') && html.includes('0.12 + PLAYER_R'));
 check('bushes and flowers are NOT in the obstacle list (soft plants, walkable)',
   !/obstacles\s*=\s*\[[^\]]*bushes/.test(html) && !/obstacles\s*=\s*\[[^\]]*flower/.test(html));
@@ -386,24 +389,24 @@ check('cat follow uses the same list AND the same slide (no getting stuck behind
 check('heading follows the ACTUAL movement (slide direction), not the intended one',
   html.includes('const ax = S.pos.x - ox, az = S.pos.z - oz') &&
   html.includes('shortestAngle(S.heading, Math.atan2(ax, az))'));
-check('autotest walks at a shore rock, a dock post, a lantern pole and the hut',
-  html.includes("await walkAt(23, -8, 3.25, 23, -2, 0, 'shore rock (23,-8) head-on')") &&
-  html.includes("await walkAt(2, 28, 0.87, 2, 25, Math.PI, 'dock post (2,28) head-on')") &&
-  html.includes("await walkAt(3, 26, 0.77, 3, 23, Math.PI, 'lantern pole (3,26) head-on')") &&
-  html.includes("await walkAt(-8, -16, 3.7, -8, -9, 0, 'hut wall head-on"));
+check('autotest walks at a boulder, a pier post, a lantern pole and the hut',
+  html.includes("await walkAt(179, 851.3, 4.55, 179, 857.3, 0, 'boulder (179,851.3) head-on')") &&
+  html.includes("await walkAt(2, 960, 0.87, 2, 957, Math.PI, 'pier post (2,960) head-on')") &&
+  html.includes("await walkAt(3, 945, 0.77, 3, 942, Math.PI, 'lantern pole (3,945) head-on')") &&
+  html.includes("await walkAt(-32, 922, 3.8, -32, 929, 0, 'hut wall head-on"));
 check('autotest proves the slide (glides around the rock, lateral grows, never enters)',
   html.includes('slide: glides around the rock instead of stopping dead') &&
   html.includes('lat > 0.5'));
-check('autotest proves the cat slides around a rock and catches up',
-  html.includes('cat slides around the rock and catches up'));
+check('autotest proves the cat slides around a boulder and catches up',
+  html.includes('cat slides around the boulder and catches up'));
 (function () {
   // Numeric simulation of the obstacle list + slide math.
   const PLAYER_R = 0.65;
   const obstacles = [
-    { kind: 'box', cx: -8, cz: -16, hx: 3.9, hz: 3.8 },
-    { kind: 'circle', x: 23, z: -8, r: 2.6 + PLAYER_R },
-    { kind: 'circle', x: 2, z: 28, r: 0.22 + PLAYER_R },
-    { kind: 'circle', x: 3, z: 26, r: 0.12 + PLAYER_R },
+    { kind: 'box', cx: -32, cz: 922, hx: 3.9, hz: 3.8 },
+    { kind: 'circle', x: 179, z: 851.3, r: 3.9 + PLAYER_R }, // boulder, scale 0.78
+    { kind: 'circle', x: 2, z: 960, r: 0.22 + PLAYER_R }, // pier post
+    { kind: 'circle', x: 3, z: 945, r: 0.12 + PLAYER_R }, // lantern pole
   ];
   const obstacleAt = (x, z) => {
     for (const o of obstacles) {
@@ -413,15 +416,15 @@ check('autotest proves the cat slides around a rock and catches up',
     return null;
   };
   const blockedAt = (x, z) => !!obstacleAt(x, z);
-  check('sim: shore rock centre is blocked', blockedAt(23, -8));
-  check('sim: 1 m outside the rock is free', !blockedAt(23, -8 + 3.25 + 1));
-  check('sim: dock post centre is blocked', blockedAt(2, 28));
-  check('sim: dock middle (0,28) is free to stand on', !blockedAt(0, 28));
-  check('sim: lantern pole centre is blocked', blockedAt(3, 26));
-  check('sim: dock entrance middle (0,26) is free', !blockedAt(0, 26));
-  check('sim: hut centre is blocked', blockedAt(-8, -16));
-  check('sim: 1 m south of the hut wall is free', !blockedAt(-8, -16 + 3.8 + 1));
-  check('sim: open grass is free', !blockedAt(0, 6) && !blockedAt(10, 10));
+  check('sim: boulder centre is blocked', blockedAt(179, 851.3));
+  check('sim: 1 m outside the boulder is free', !blockedAt(179, 851.3 + 4.55 + 1));
+  check('sim: pier post centre is blocked', blockedAt(2, 960));
+  check('sim: pier middle (0,960) is free to stand on', !blockedAt(0, 960));
+  check('sim: lantern pole centre is blocked', blockedAt(3, 945));
+  check('sim: pier entrance middle (0,942) is free', !blockedAt(0, 942));
+  check('sim: hut centre is blocked', blockedAt(-32, 922));
+  check('sim: 1 m south of the hut wall is free', !blockedAt(-32, 922 + 3.8 + 1));
+  check('sim: open beach is free', !blockedAt(0, 938) && !blockedAt(10, 930));
   // slide: walking diagonally at the rock must move him along the tangent
   const trySlide = (fromX, fromZ, mx, mz, speed) => {
     const b = obstacleAt(fromX + mx * speed, fromZ + mz * speed);
@@ -435,12 +438,12 @@ check('autotest proves the cat slides around a rock and catches up',
     if (!blockedAt(sx, sz)) return [sx, sz];
     return null;
   };
-  // approach line from (27,-3) toward a point 1.5 m beside the rock's
-  // middle; (25.58,-5.83) is 3.37 m out — one step lands inside the circle
-  const s = trySlide(25.58, -5.83, -0.447, -0.894, 0.325); // off-centre approach at the rock
-  check('sim: off-centre approach slides (returns a spot, still outside the rock)',
-    !!s && Math.hypot(s[0] - 23, s[1] - (-8)) >= 3.25, 'slide=' + (s ? '(' + s[0].toFixed(2) + ',' + s[1].toFixed(2) + ')' : 'null'));
-  const sHeadOn = trySlide(23, -4.5, 0, -1, 0.325); // dead head-on: no tangent to slide on
+  // approach line from (182.27,854.85) toward a point 1.5 m beside the
+  // boulder's middle; 4.83 m out — one step lands inside the circle (stop 4.55)
+  const s = trySlide(182.27, 854.85, -0.447, -0.894, 0.325); // off-centre approach at the boulder
+  check('sim: off-centre approach slides (returns a spot, still outside the boulder)',
+    !!s && Math.hypot(s[0] - 179, s[1] - 851.3) >= 4.55, 'slide=' + (s ? '(' + s[0].toFixed(2) + ',' + s[1].toFixed(2) + ')' : 'null'));
+  const sHeadOn = trySlide(179, 855.8, 0, -1, 0.325); // dead head-on: no tangent to slide on
   check('sim: dead head-on approach does not slide (stops, as it should)',
     sHeadOn === null, 'slide=' + JSON.stringify(sHeadOn));
   // camera dodge math: swinging the yaw keeps the distance exactly (a
@@ -562,10 +565,10 @@ check('autotest reels by holding, then saves via the showcase button (real hold 
 // line had to cross the deck. Now the ring is at the edge (z=36, radius
 // 3), the walkway runs the full plank length, and the line is a cubic
 // Bezier arc that stays high until just past the edge, then drops.
-check('dock ring moved to the dock edge (z=36, radius 3 — not 5 m back)',
-  html.includes("pos: new THREE.Vector3(0, 1.3, 36)") && html.includes('radius: 3'));
-check('dock walkway runs the full plank length to the edge',
-  html.includes('const DOCK_EDGE_Z = CFG.islandRadius - 1 + 8 * 1.55 + 0.75') &&
+check('pier-end ring at the pier edge (z=977, radius 3 — not 5 m back)',
+  html.includes('pos: new THREE.Vector3(PIER.x, PIER.deckY, PIER.spotZ)') && html.includes('radius: 3'));
+check('pier walkway runs the full plank length to the edge',
+  html.includes('const DOCK_EDGE_Z = PIER.z0 + 25 * 1.55 + 0.75') &&
   html.includes('z <= DOCK_EDGE_Z - 0.5'));
 check('old short walkable dock gone (no z <= dockEndZ + 0.5)',
   !html.includes('z <= CFG.dockEndZ + 0.5'));
@@ -577,7 +580,7 @@ check('old straight chord line gone',
 (function () {
   // Numeric simulation of the page's lineArcPoint: the line must stay
   // above the deck (top y = 1.29) for its whole span over the planks.
-  const DOCK_EDGE_Z = 38.15;
+  const DOCK_EDGE_Z = 978.5; // pier edge (PIER.z0 + 25*1.55 + 0.75)
   const lineArcPoint = (t, tip, end) => {
     const dx = end.x - tip.x, dz = end.z - tip.z;
     const dist = Math.hypot(dx, dz);
@@ -601,13 +604,13 @@ check('old straight chord line gone',
     }
     return m;
   };
-  const tip = { x: 0, y: 2.8, z: 36.5 }, end = { x: 0, y: -2.05, z: 44 };
+  const tip = { x: 0, y: 2.8, z: 976.5 }, end = { x: 0, y: -2.05, z: 984 };
   const minY = minYOverDeck(tip, end);
-  check('line arc: clears the dock planks (min y over the deck > 1.35)', minY > 1.35, 'minY=' + minY.toFixed(2) + ' (deck top 1.29)');
-  const tipBack = { x: 0, y: 2.8, z: 34.5 }, endBack = { x: 0, y: -2.05, z: 40 };
+  check('line arc: clears the pier planks (min y over the deck > 1.35)', minY > 1.35, 'minY=' + minY.toFixed(2) + ' (deck top 1.29)');
+  const tipBack = { x: 0, y: 2.8, z: 974.5 }, endBack = { x: 0, y: -2.05, z: 980 };
   const minYBack = minYOverDeck(tipBack, endBack);
   check('line arc: clears the planks even from the back of the ring', minYBack > 1.35, 'minY=' + minYBack.toFixed(2));
-  const tipRock = { x: -21.5, y: 2.8, z: 9 }, endRock = { x: -21.5, y: -2.05, z: 16 };
+  const tipRock = { x: -55, y: 2.8, z: 963 }, endRock = { x: -55, y: -2.05, z: 970 };
   const midRock = lineArcPoint(0.5, tipRock, endRock);
   check('line arc: rock cast stays high until the drop', midRock.y > 1.5, 'midY=' + midRock.y.toFixed(2));
   const last = lineArcPoint(1, tip, end);

@@ -274,14 +274,22 @@
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from './GLTFLoader.js';
+// CHATGPT ISLAND WORLD (Dell 2026-12-05): the live game's world is now
+// ChatGPT's procedural island (boy-annisa/island-terrain.js) — Dell chose
+// ChatGPT's design over Muse's same-old one. Boy, Annisa and the camera
+// stay exactly as they were; only the WORLD changes (the island is the
+// environment). The module is used as-is (audited, not edited).
+import { createBoyAnnisaIsland } from './boy-annisa/island-terrain.js';
 
 /* ================================================================
    CFG — game balance. Pure data (numbers/strings only) so the
    headless logic test can extract and validate it.
    ================================================================ */
 const CFG = {
-  islandRadius: 26,
-  dockEndZ: 33,
+  islandRadius: 1000, // CHATGPT ISLAND (Dell 2026-12-05): the world is now
+  // ChatGPT's procedural island (nominal R = 1000 m, boundary varies
+  // 0.89–1.12x by angle). The old 26 m hand-built island is gone.
+  // (dockEndZ is gone too — the pier is defined by PIER.z0/z1.)
   walkSpeed: 6.5,
   runSpeed: 11,
   dayLengthSec: 240, // (unused now — the clock is frozen, see updateSky)
@@ -341,6 +349,29 @@ const CFG = {
 // frame. Wheel / +/- keys / two-finger pinch zoom; the distance smooth-lerps
 // toward its target so zoom never jumps.
 const CAM_DIST_DEFAULT = 12, CAM_DIST_MIN = 8, CAM_DIST_MAX = 18;
+
+/* ================================================================
+   PLAY AREA — south beach of the ChatGPT island (Dell 2026-12-05)
+   The island is ~2000 m across; the game is played on its SOUTH BEACH
+   (+Z), where the beach meets the sea. Measured from the module's own
+   height function: at +Z the boundary is 942.7 m, the beach slopes
+   6.4 m (r=900) down to -2.5 m (r=980), the waterline (sea at -2.2 m)
+   is at r ~971, and the beach height is ~1.3 m at r ~939 — exactly the
+   pier deck height, so Boy walks from the beach onto the pier with no
+   step. The pier runs from the beach out over the sea to the fishing
+   spot; the hut sits on the beach, the lighthouse and boat offshore.
+   ================================================================ */
+const PIER = {
+  x: 0, z0: 939, z1: 979.5, deckY: 1.3, // pier deck (flat), 26 planks
+  spotZ: 977,                          // Main Dock fishing spot (pier end)
+  rockX: -55, rockZ: 962,              // West Rock spot (locked, on a shore rock)
+  hutX: -32, hutZ: 922,                // hut on the beach
+  lightX: 70, lightZ: 1095,            // lighthouse rock offshore
+  boatX: 45, boatZ: 1085,              // boat offshore
+  spawnX: 0, spawnZ: 938,              // player spawn on the beach
+  catX: 1.8, catZ: 940,                // cat home, next to the spawn
+  seaY: -2.15,                         // wave-sea plane height (5 cm above the module's flat ocean at -2.2, so no z-fighting)
+};
 const S = {
   started: false, paused: false, muted: false,
   coins: 0, fishCaught: 0, bestCatch: null,
@@ -360,7 +391,7 @@ const S = {
   greenWidth: CFG.greenBase,     // green zone HEIGHT (fraction of the bar)
   currentSpot: null, currentFish: null,
   legendaryCaught: false, legendarySpawned: false,
-  keys: {}, pos: new THREE.Vector3(0, 1.2, 6), heading: 0,
+  keys: {}, pos: new THREE.Vector3(PIER.spawnX, 1.5, PIER.spawnZ), heading: 0,
   camYaw: 0, // independent camera yaw (LUMO) — movement + camera are relative to this, never to the player's facing
   camDodge: 0, // smoothed yaw dodge when the view is blocked (camera NEVER auto-zooms — see camera section below)
   camLift: 0, // smoothed lift (0..1) when no yaw dodge clears the view — last resort, still never pulls in
@@ -443,8 +474,8 @@ renderer.toneMappingExposure = 1.12;
 app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xff9a6a, 60, 240);
-const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 600);
+scene.fog = new THREE.Fog(0xff9a6a, 150, 2500);
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 8000);
 camera.position.set(0, 7, 15);
 
 const hemi = new THREE.HemisphereLight(0xffd9a0, 0x6a4a7a, 0.85);
@@ -476,7 +507,7 @@ const skyUniforms = {
   sunColor: { value: new THREE.Color(0xffd94a) }
 };
 const sky = new THREE.Mesh(
-  new THREE.SphereGeometry(420, 24, 16),
+  new THREE.SphereGeometry(4000, 24, 16),
   new THREE.ShaderMaterial({
     uniforms: skyUniforms, side: THREE.BackSide, depthWrite: false,
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
@@ -508,7 +539,7 @@ const starGeo = new THREE.BufferGeometry();
   const pts = [];
   for (let i = 0; i < 500; i++) {
     const a = Math.random() * Math.PI * 2, e = Math.random() * Math.PI * 0.45 + 0.08;
-    pts.push(Math.cos(a) * Math.cos(e) * 390, Math.sin(e) * 390, Math.sin(a) * Math.cos(e) * 390);
+    pts.push(Math.cos(a) * Math.cos(e) * 3900, Math.sin(e) * 3900, Math.sin(a) * Math.cos(e) * 3900);
   }
   starGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
 }
@@ -529,29 +560,16 @@ let cloudMat = null;
       s.position.set(j * 4 - n * 2, Math.random() * 1.2, Math.random() * 2 - 1);
       s.scale.y = 0.45; g.add(s);
     }
-    g.position.set(Math.random() * 220 - 110, 34 + Math.random() * 22, Math.random() * 220 - 110);
+    g.position.set(Math.random() * 220 - 110, 34 + Math.random() * 22, PIER.spotZ + Math.random() * 220 - 110);
     g.userData.speed = 0.4 + Math.random() * 0.7;
     clouds.push(g); scene.add(g);
   }
 }
 
-/* ---- Distant sea islets (silhouettes for depth) ----
-   Small islands rising out of the sea — a sand base down below the
-   waterline, grass top, one tree. No floating underside. */
-[[-95, -150, 14], [110, -170, 18], [-140, -90, 10], [80, 120, 12]].forEach(([x, z, r]) => {
-  const g = new THREE.Group();
-  const sand = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.85, 2.4, 20),
-    new THREE.MeshLambertMaterial({ color: 0xe8d9a0 }));
-  sand.position.y = -1.3; g.add(sand);
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(r, r - 1, 2.5, 20),
-    new THREE.MeshLambertMaterial({ color: 0x4a8a3c }));
-  top.position.y = 0.1; g.add(top);
-  const t = new THREE.Mesh(new THREE.ConeGeometry(r * 0.28, r * 0.7, 8),
-    new THREE.MeshLambertMaterial({ color: 0x2f7a34 }));
-  t.position.y = r * 0.45; g.add(t);
-  g.position.set(x, 0, z);
-  scene.add(g);
-});
+/* ---- Distant sea islets: REMOVED (Dell 2026-12-05, ChatGPT island) ----
+   The old silhouettes sat at radius ~100-200 from the origin — inside
+   the ChatGPT island now (it spans ~2000 m), so they would poke out of
+   its hills. The island + its forest ARE the horizon now. */
 
 /* ---- Water: big animated plane — BLUE ocean, real layered waves ----
    Dell 2026-12-05: lautan biru dengan ombak yang nyata. Dulu lautnya
@@ -566,11 +584,16 @@ let cloudMat = null;
    air pakai fog: false (matahari/bulan/bintang di game ini juga begitu)
    supaya laut tetap biru sampai ke cakrawala, dan warna biru palet
    diterangin supaya tetap kebaca biru di cahaya redup. */
-const waterGeo = new THREE.PlaneGeometry(500, 500, 96, 96);
+// Wave sea — the same live waves (waveHeight below), now a 600x600 m plane
+// centred on the pier, floating 5 cm above ChatGPT's flat far ocean
+// (y = -2.2) so the two never z-fight. The flat ocean carries the sea
+// to the horizon; this plane carries the waves where the player can see
+// them. Mesh spacing 6.25 m still resolves the shortest 12 m swell.
+const waterGeo = new THREE.PlaneGeometry(600, 600, 96, 96);
 waterGeo.rotateX(-Math.PI / 2);
 const waterMat = new THREE.MeshPhongMaterial({ color: 0x1f7fc8, transparent: true, opacity: 0.85, shininess: 140, specular: 0xd6ecff, fog: false });
 const water = new THREE.Mesh(waterGeo, waterMat);
-water.position.y = -2.2;
+water.position.set(PIER.x, PIER.seaY, PIER.spotZ);
 scene.add(water);
 const waterBase = waterGeo.attributes.position.array.slice();
 // Wave height at world (x, z) — THE formula, used by the vertex animation
@@ -585,84 +608,33 @@ function waveHeight(x, z) {
        + Math.sin((x * -0.24 + z * -0.97) * 0.524 + elapsed * 2.3) * 0.05;
 }
 
-/* ---- Coastal island — GROUNDED in the sea (not floating) ----
-   The island rises out of the water: grass top, dirt, a sand beach ring
-   at the waterline, and a rock base that continues down below the sea
-   surface (visible faintly through the semi-transparent water). Nothing
-   hangs in the air underneath — no floating underside, no void below. */
-const island = new THREE.Group();
-scene.add(island);
-const grassMat = new THREE.MeshLambertMaterial({ color: 0x69b34c });
-const grassTop = new THREE.Mesh(new THREE.CylinderGeometry(CFG.islandRadius, CFG.islandRadius - 1.5, 3.2, 48), grassMat);
-grassTop.position.y = -0.4; grassTop.receiveShadow = true; grassTop.castShadow = true;
-island.add(grassTop);
-const dirtMat = new THREE.MeshLambertMaterial({ color: 0x8a5a33 });
-const dirt = new THREE.Mesh(new THREE.CylinderGeometry(CFG.islandRadius - 1.5, CFG.islandRadius - 6, 3, 48), dirtMat);
-dirt.position.y = -3.4; island.add(dirt);
-const rockMat = new THREE.MeshLambertMaterial({ color: 0x7a6a72, flatShading: true });
-// sand beach ring at the waterline (the sea sits at y = -2.2)
-const sandMat = new THREE.MeshLambertMaterial({ color: 0xe8d9a0 });
-const sandRing = new THREE.Mesh(new THREE.CylinderGeometry(CFG.islandRadius + 2.2, CFG.islandRadius + 3.4, 1.4, 48), sandMat);
-sandRing.position.y = -2.0; sandRing.receiveShadow = true;
-island.add(sandRing);
-// rock base: continues down from the dirt into the sea, so the island
-// is rooted in the seabed (seen faintly through the water)
-const seaBase = new THREE.Mesh(new THREE.ConeGeometry(CFG.islandRadius - 6, 13, 24), rockMat);
-seaBase.rotation.x = Math.PI; seaBase.position.y = -10.5;
-island.add(seaBase);
-// edge rocks
-for (let i = 0; i < 10; i++) {
-  const r = new THREE.Mesh(new THREE.IcosahedronGeometry(1 + Math.random() * 1.4, 0), rockMat);
-  const a = (i / 10) * Math.PI * 2 + Math.random() * 0.4;
-  r.position.set(Math.cos(a) * (CFG.islandRadius - 0.5), -0.6, Math.sin(a) * (CFG.islandRadius - 0.5));
-  r.castShadow = true; island.add(r);
-}
-// tall pine/fir trees — layered cones on a straight trunk, lush green,
-// fuller and taller than the old 3-cone trees (reference: misty lake pines)
-const pines = [];
-function pineTree(x, z, s) {
-  const g = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3 * s, 0.45 * s, 3.4 * s, 8),
-    new THREE.MeshLambertMaterial({ color: 0x6b4423 }));
-  trunk.position.y = 1.7 * s; trunk.castShadow = true; g.add(trunk);
-  const greens = [0x1e7a34, 0x2f9e44, 0x27a03c];
-  const layers = [[3.4, 2.7], [4.8, 2.3], [6.2, 1.9], [7.5, 1.5], [8.7, 1.1]];
-  layers.forEach(([py, r], i) => {
-    const c = new THREE.Mesh(new THREE.ConeGeometry(r * s, 3.4 * s, 10),
-      new THREE.MeshLambertMaterial({ color: greens[i % 3] }));
-    c.position.y = py * s; c.castShadow = true; g.add(c);
-  });
-  g.position.set(x, 1.1, z); island.add(g); pines.push(g);
-  g.userData.pineS = s;
-  // solid trunk: trunk radius + player radius, min 1.2 m. The old flat 0.9 m
-  // let his hat poke into the lowest canopy cone and read as walking
-  // THROUGH the tree (Dell, 2026-12-05) — he must never reach the trunk.
-  g.userData.trunkR = Math.max(1.2, 0.45 * s + 0.65);
-}
-pineTree(-16, -12, 1.25); pineTree(15, -15, 1.05); pineTree(-19, 6, 0.95); pineTree(12, 14, 1.15);
-pineTree(-8, 20, 1.0); pineTree(20, 2, 0.9); pineTree(-13, -20, 1.1);
-// lush bushes
-const bushes = [];
-{
-  const bm1 = new THREE.MeshLambertMaterial({ color: 0x3fae4a });
-  const bm2 = new THREE.MeshLambertMaterial({ color: 0x57c84d });
-  const spots = [[-14, -8, 1.2], [-18, -14, 1.0], [13, -12, 1.3], [17, -16, 0.9], [-21, 3, 1.1], [10, 17, 1.2], [-6, 21, 1.0], [19, 6, 0.9], [-11, -19, 1.1], [6, -20, 1.0]];
-  spots.forEach(([x, z, s], i) => {
-    const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9 * s, 1), i % 2 ? bm1 : bm2);
-    b.position.set(x, 1.5, z); b.scale.y = 0.7; b.castShadow = true;
-    island.add(b); bushes.push(b);
-  });
-}
-// big grey rocks at the shore
-const shoreRocks = [];
-{
-  const rm = new THREE.MeshLambertMaterial({ color: 0x8a8a92, flatShading: true });
-  [[23, -8, 2.6], [-23, 12, 3.1], [20, 16, 2.2], [-16, -21, 2.8], [10, -23, 2.4]].forEach(([x, z, r]) => {
-    const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), rm);
-    rock.position.set(x, 0.4, z); rock.scale.y = 0.75; rock.castShadow = true;
-    island.add(rock); shoreRocks.push(rock);
-  });
-}
+/* ---- CHATGPT ISLAND WORLD (Dell 2026-12-05) ----
+   The live game's world is now ChatGPT's procedural island
+   (boy-annisa/island-terrain.js) at full scale — Dell chose ChatGPT's
+   design over Muse's same-old one. The island (terrain + ocean +
+   forest + city build slots) is the environment; Boy, Annisa, the
+   camera and all the fishing gameplay stay exactly as they were.
+   The module is used as-is (audited, not edited); the sea level is
+   passed in so its ocean/shallow water sit at the live game's -2.2 m. */
+const islandWorld = createBoyAnnisaIsland(scene, { config: { waterLevel: -2.2 } });
+// ground height at any (x, z) — the ground Boy and Annisa walk on.
+// (The old world was flat at y = 1.2; the new island has real hills,
+// a sloping beach and a city plain, so the characters must follow it.)
+const groundHeight = (x, z) => islandWorld.getTerrainHeight(x, z);
+// Solid trees + rocks of the new forest, for movement collision and the
+// camera dodge — collected by walking the forest group ChatGPT built.
+// Tree Groups carry their position + uniform scale (trunk radius is
+// 3.2 * scale, 15 m tall); rocks are dodecahedrons of radius 5 * scale.
+const forestSolids = [];
+islandWorld.forest.traverse((o) => {
+  const s = o.scale ? (o.scale.x || 1) : 1;
+  if (o.name === 'BoyAnnisa_Tree') {
+    forestSolids.push({ kind: 'circle', x: o.position.x, z: o.position.z, r: 3.2 * s, y0: o.position.y, y1: o.position.y + 15 * s, s, tree: true });
+  } else if (o.name === 'BoyAnnisa_Rock') {
+    forestSolids.push({ kind: 'circle', x: o.position.x, z: o.position.z, r: 5 * s, y0: o.position.y - 5 * s, y1: o.position.y + 5 * s, s, tree: false });
+  }
+});
+
 // soft warm mist drifting low over the water around the island
 const mists = [];
 {
@@ -670,7 +642,7 @@ const mists = [];
   for (let i = 0; i < 5; i++) {
     const m = new THREE.Mesh(new THREE.SphereGeometry(9 + Math.random() * 6, 12, 10), mm);
     const a = (i / 5) * Math.PI * 2;
-    m.position.set(Math.cos(a) * 45, 0.5 + Math.random(), Math.sin(a) * 45);
+    m.position.set(PIER.x + Math.cos(a) * 45, 3.5 + Math.random(), PIER.spotZ + Math.sin(a) * 45);
     m.scale.y = 0.22;
     m.userData.speed = 0.3 + Math.random() * 0.3;
     scene.add(m); mists.push(m);
@@ -681,7 +653,7 @@ const dragonflies = [];
 {
   const bodyMat = new THREE.MeshLambertMaterial({ color: 0x2a6a8a });
   const wingMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
-  const spots = [[2, 30], [-6, 26], [-19, 10]];
+  const spots = [[2, 955], [-6, 950], [-19, 945]];
   spots.forEach(([cx, cz], i) => {
     const g = new THREE.Group();
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 6), bodyMat);
@@ -704,8 +676,9 @@ const dragonflies = [];
   for (let i = 0; i < 26; i++) {
     const f = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), i % 2 ? fm : fm2);
     const a = Math.random() * Math.PI * 2, r = 5 + Math.random() * 18;
-    f.position.set(Math.cos(a) * r, 1.35, Math.sin(a) * r);
-    island.add(f);
+    const fx = PIER.x + Math.cos(a) * r, fz = PIER.spotZ - 30 + Math.sin(a) * r;
+    f.position.set(fx, groundHeight(fx, fz) + 0.25, fz);
+    scene.add(f);
   }
 }
 // little hut with a warm window
@@ -720,8 +693,8 @@ const dragonflies = [];
   const win = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1),
     new THREE.MeshBasicMaterial({ color: 0xffd94a }));
   win.position.set(0, 1.9, 2.21); hut.add(win);
-  hut.position.set(-8, 1.1, -16); hut.rotation.y = 0.5;
-  island.add(hut);
+  hut.position.set(PIER.hutX, groundHeight(PIER.hutX, PIER.hutZ), PIER.hutZ); hut.rotation.y = 0.5;
+  scene.add(hut);
 }
 // lantern posts (glow at night)
 const lanterns = [];
@@ -735,36 +708,39 @@ function lantern(x, z) {
   lamp.position.y = 3.6; g.add(lamp);
   const light = new THREE.PointLight(0xffb347, 0, 14);
   light.position.y = 3.6; g.add(light);
-  g.position.set(x, 1.1, z); island.add(g);
+  g.position.set(x, groundHeight(x, z), z); scene.add(g);
   lanterns.push({ lampMat, light });
 }
-lantern(-3, 26); lantern(3, 26); lantern(-20, 8); lantern(20, 8);
+lantern(-3, 945); lantern(3, 945); lantern(-20, 935); lantern(20, 935);
 
-/* ---- Dock (main fishing spot) ---- */
+/* ---- Pier (main fishing spot) — ChatGPT island (Dell 2026-12-05) ----
+   The beach at the south shore slopes down to the sea, so the pier is
+   LONG: it starts on the beach where the ground is exactly deck height
+   (z = 939, ~1.3 m) and runs 40 m out over the water to the fishing
+   spot (z = 977), on posts that reach down into the sea. The deck is
+   flat at 1.3 m, so Boy walks from the beach onto it with no step. */
 const dock = new THREE.Group();
 scene.add(dock);
 const plankMat = new THREE.MeshLambertMaterial({ color: 0xa9743f });
-for (let i = 0; i < 9; i++) {
+for (let i = 0; i < 26; i++) {
   const p = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.28, 1.5), plankMat);
-  p.position.set(0, 1.15, CFG.islandRadius - 1 + i * 1.55);
+  p.position.set(PIER.x, PIER.deckY - 0.15, PIER.z0 + i * 1.55);
   p.castShadow = true; p.receiveShadow = true; dock.add(p);
 }
-[[-2, 28], [2, 28], [-2, 36], [2, 36]].forEach(([x, z]) => {
-  // posts reach down into the water (sea at y = -2.2), so the dock
+[[-2, 945], [2, 945], [-2, 960], [2, 960], [-2, 975], [2, 975]].forEach(([x, z]) => {
+  // posts reach down into the water (sea at y = -2.2), so the pier
   // stands in the sea, not in the air
   const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 4.8, 8),
     new THREE.MeshLambertMaterial({ color: 0x6b4423 }));
   post.position.set(x, -0.5, z); dock.add(post);
 });
-// Dock edge (deck end): last plank centre 37.4 + half depth 0.75.
-// The player must be able to WALK to the edge (the old walkable end was
-// z=33.5 while the planks run to 38.15 — Dell: the standing circle was too
-// far from the edge, so the line had to cross the planks to reach the
-// water) and the fishing line arcs over this edge, never through it.
-const DOCK_EDGE_Z = CFG.islandRadius - 1 + 8 * 1.55 + 0.75;
+// Pier edge (deck end): last plank centre + half depth. The player must
+// be able to WALK to the edge and the fishing line arcs over this edge,
+// never through it.
+const DOCK_EDGE_Z = PIER.z0 + 25 * 1.55 + 0.75;
 const SPOTS = [
-  { id: 'dock', name: 'Main Dock', pos: new THREE.Vector3(0, 1.3, 36), ring: null, locked: false, mult: 1, radius: 3 },
-  { id: 'rock', name: 'West Rock', pos: new THREE.Vector3(-21.5, 1.3, 8), ring: null, locked: true, mult: 1.5, radius: 5 }
+  { id: 'dock', name: 'Main Dock', pos: new THREE.Vector3(PIER.x, PIER.deckY, PIER.spotZ), ring: null, locked: false, mult: 1, radius: 3 },
+  { id: 'rock', name: 'West Rock', pos: new THREE.Vector3(PIER.rockX, groundHeight(PIER.rockX, PIER.rockZ) + 0.15, PIER.rockZ), ring: null, locked: true, mult: 1.5, radius: 5 }
 ];
 SPOTS.forEach((sp) => {
   const ring = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.16, 10, 40),
@@ -808,10 +784,13 @@ SPOTS.forEach((sp) => {
    The dodge offset (S.camDodge) is smoothed and SHARED with movement, so
    W always walks up-screen even while the camera is dodging. */
 const viewBlockers = [
-  { kind: 'box', cx: -8, cy: 4.5, cz: -16, hx: 3.2, hy: 4, hz: 2.8 },
-  ...pines.map((p) => ({ kind: 'cyl', x: p.position.x, z: p.position.z, r: 0.45 * (p.userData.pineS || 1), y0: 1, y1: 1.1 + 3.4 * (p.userData.pineS || 1) }))
+  { kind: 'box', cx: PIER.hutX, cy: groundHeight(PIER.hutX, PIER.hutZ) + 3, cz: PIER.hutZ, hx: 3.2, hy: 3.5, hz: 2.8 },
+  // ChatGPT forest: every trunk (and every big boulder) can block the view
+  ...forestSolids.map((s) => ({ kind: 'cyl', x: s.x, z: s.z, r: s.r, y0: s.y0, y1: s.y1 }))
 ];
-const canopyCyls = pines.map((p) => ({ x: p.position.x, z: p.position.z, r: 3.1, y0: 1, y1: 13 }));
+// tree canopies (the leaf cones, 18-36 m above the tree base) — the camera
+// never reaches them at normal zoom, but the safety net must know them
+const canopyCyls = forestSolids.filter((s) => s.tree).map((s) => ({ x: s.x, z: s.z, r: 10 * s.s, y0: s.y0 + 18 * s.s, y1: s.y0 + 36 * s.s }));
 function segHitsBox(p0, p1, b) { // 3D slab test: does the segment enter the box?
   let tmin = 0, tmax = 1;
   const mins = [b.cx - b.hx, b.cy - b.hy, b.cz - b.hz], maxs = [b.cx + b.hx, b.cy + b.hy, b.cz + b.hz];
@@ -911,7 +890,7 @@ function updateLoadUI() {
 }
 
 let catLoaded = false, catError = null, catMode = 'idle';
-const catHome = new THREE.Vector3(1.8, 1.2, 27);
+const catHome = new THREE.Vector3(PIER.catX, 1.5, PIER.catZ);
 catGroup.position.copy(catHome);
 catGroup.rotation.y = -0.6;
 scene.add(catGroup);
@@ -1059,7 +1038,7 @@ function showShowcaseFish(f) {
 for (let i = 0; i < 10; i++) {
   const f = makeFishMesh([0xff8c42, 0xffd94a, 0xff5a8a, 0xff5a7a, 0xff7a5a][i % 5], 0.8 + Math.random() * 0.5);
   // just under the surface so the colourful shapes show through the mauve water
-  f.userData = { r: 30 + Math.random() * 14, a: Math.random() * Math.PI * 2, speed: 0.12 + Math.random() * 0.2, y: -2.55 - Math.random() * 0.5 };
+  f.userData = { r: 30 + Math.random() * 14, a: Math.random() * Math.PI * 2, speed: 0.12 + Math.random() * 0.2, y: -2.55 - Math.random() * 0.5, cx: PIER.x, cz: PIER.spotZ };
   scene.add(f); swimFish.push(f);
 }
 // Legendary glowing fish — only visible at night
@@ -1084,7 +1063,7 @@ const seaweeds = [];
     const h = 2 + Math.random() * 2;
     const w = new THREE.Mesh(new THREE.ConeGeometry(0.28 + Math.random() * 0.2, h, 6), weedMats[i % 2]);
     const a = Math.random() * Math.PI * 2, r = 28 + Math.random() * 42;
-    w.position.set(Math.cos(a) * r, -2.9 - h / 2, Math.sin(a) * r);
+    w.position.set(PIER.x + Math.cos(a) * r, -2.9 - h / 2, PIER.spotZ + Math.sin(a) * r);
     w.userData.tilt = (Math.random() - 0.5) * 0.25;
     w.userData.sway = Math.random() * Math.PI * 2;
     w.rotation.z = w.userData.tilt;
@@ -1097,7 +1076,7 @@ const sparkleGeo = new THREE.BufferGeometry();
   const pts = [];
   for (let i = 0; i < 140; i++) {
     const a = Math.random() * Math.PI * 2, r = 18 + Math.random() * 55;
-    pts.push(Math.cos(a) * r, -1.45, Math.sin(a) * r);
+    pts.push(PIER.x + Math.cos(a) * r, -1.45, PIER.spotZ + Math.sin(a) * r);
   }
   sparkleGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
 }
@@ -1108,11 +1087,11 @@ scene.add(sparkles);
 const foamPatches = [];
 {
   const fm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, side: THREE.DoubleSide });
-  const spots = [[-2.4, 28], [2.4, 28], [-2.4, 36], [2.4, 36], [0, 34.5], [-6, 24], [6, 24], [-24, 2], [24, -2], [-10, -24], [14, 20]];
+  const spots = [[-2.4, 948], [2.4, 948], [-2.4, 962], [2.4, 962], [-2.4, 975], [2.4, 975], [0, 972], [-6, 968], [6, 968], [-24, 958], [24, 958]];
   spots.forEach(([x, z]) => {
     const f = new THREE.Mesh(new THREE.CircleGeometry(0.9 + Math.random() * 0.9, 12), fm);
     f.rotation.x = -Math.PI / 2;
-    f.position.set(x, -2.12, z);
+    f.position.set(x, PIER.seaY + 0.03, z);
     f.userData.phase = Math.random() * Math.PI * 2;
     scene.add(f); foamPatches.push(f);
   });
@@ -1146,63 +1125,13 @@ let lighthouse = null, lighthouseBeam = null;
     new THREE.MeshBasicMaterial({ color: 0xffe95e, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
   beam.rotation.z = Math.PI / 2; beam.position.set(14, 14.8, 0);
   g.add(beam); lighthouseBeam = beam;
-  g.position.set(-28, -2.2, -108);
+  g.position.set(PIER.lightX, -2.2, PIER.lightZ);
   scene.add(g); lighthouse = g;
 }
-function palmTree(x, z, s, parent) {
-  const g = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * s, 0.28 * s, 2.6 * s, 6), new THREE.MeshLambertMaterial({ color: 0x7a4a21 }));
-  trunk.position.y = 1.3 * s; g.add(trunk);
-  const lm = new THREE.MeshLambertMaterial({ color: 0x2f9e44 });
-  for (let i = 0; i < 4; i++) {
-    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.5 * s, 1.8 * s, 6), lm);
-    const a = (i / 4) * Math.PI * 2;
-    leaf.position.set(Math.cos(a) * 0.7 * s, 2.8 * s, Math.sin(a) * 0.7 * s);
-    leaf.rotation.z = Math.cos(a) * 0.9; leaf.rotation.x = -Math.sin(a) * 0.9;
-    g.add(leaf);
-  }
-  g.position.set(x, 0, z); parent.add(g);
-}
-function tinyHouse(x, z, wallColor, roofColor, parent) {
-  const g = new THREE.Group();
-  const walls = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.8, 2.2), new THREE.MeshLambertMaterial({ color: wallColor }));
-  walls.position.y = 0.9; g.add(walls);
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(2.2, 1.4, 4), new THREE.MeshLambertMaterial({ color: roofColor }));
-  roof.position.y = 2.5; roof.rotation.y = Math.PI / 4; g.add(roof);
-  g.position.set(x, 0, z); parent.add(g);
-}
-function distantIsland(x, z, r, items) {
-  const g = new THREE.Group();
-  const sand = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.8, 2, 18), new THREE.MeshLambertMaterial({ color: 0xe8d9a0 }));
-  sand.position.y = 0; g.add(sand);
-  const grass = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.92, r * 0.92, 0.6, 18), new THREE.MeshLambertMaterial({ color: 0x69b34c }));
-  grass.position.y = 1.2; g.add(grass);
-  items.forEach((h) => {
-    if (h.type === 'house') tinyHouse(h.x, h.z, h.wall, h.roof, g);
-    else palmTree(h.x, h.z, h.s || 1, g);
-  });
-  g.position.set(x, -2.4, z);
-  scene.add(g);
-  return g;
-}
-distantIsland(48, -115, 10, [
-  { type: 'house', x: -2, z: 0, wall: 0xf2a541, roof: 0xc65d21 },
-  { type: 'house', x: 3, z: 2, wall: 0xfff2e0, roof: 0x3a6ab8 },
-  { type: 'palm', x: 1, z: -3, s: 1.1 }, { type: 'palm', x: -4, z: 3, s: 0.9 }
-]);
-distantIsland(-52, -100, 8, [
-  { type: 'house', x: 0, z: 0, wall: 0xffe9c9, roof: 0x3a6ab8 },
-  { type: 'palm', x: 3, z: -2, s: 1 }, { type: 'palm', x: -3, z: 2, s: 0.8 }
-]);
-// grey rock cliffs on the horizon (right side, like the reference)
-{
-  const cliffMat = new THREE.MeshLambertMaterial({ color: 0x8a7a8a, flatShading: true });
-  [[60, -100, 16, 22], [88, -108, 11, 15], [-85, -105, 13, 18]].forEach(([x, z, r, h]) => {
-    const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), cliffMat);
-    c.position.set(x, -2.2 + h / 2 - 1, z);
-    scene.add(c);
-  });
-}
+// distant house-islands + horizon rock cliffs: REMOVED (Dell 2026-12-05,
+// ChatGPT island) — they sat at radius ~100-150 from the origin, inside
+// the new island now. The island + its forest ARE the horizon. (Their
+// tinyHouse/palmTree/distantIsland helpers are removed too.)
 // a little blue fishing boat out on the water (reference nod) — bobs gently
 const distantBoat = new THREE.Group();
 {
@@ -1215,7 +1144,7 @@ const distantBoat = new THREE.Group();
   // sits in the water just off the north-west shore, hull low enough that
   // it stays in the water even at a wave trough (it used to float above
   // the waterline when the waves dipped)
-  distantBoat.position.set(-30, -2.7, -40);
+  distantBoat.position.set(PIER.boatX, -2.7, PIER.boatZ);
   scene.add(distantBoat);
 }
 
@@ -1445,12 +1374,20 @@ const _rodV1 = new THREE.Vector3(), _rodV2 = new THREE.Vector3(), _rodV3 = new T
    Movement + camera
    ================================================================ */
 const camTarget = new THREE.Vector3(0, 3.2, 6);
+// Ground height under a walker: the pier deck when standing on it,
+// otherwise the ChatGPT terrain (beach slope, hills, city plain).
+function groundY(x, z) {
+  if (Math.abs(x - PIER.x) <= 2.2 && z >= PIER.z0 - 0.5 && z <= DOCK_EDGE_Z) return PIER.deckY;
+  return groundHeight(x, z);
+}
 function isOnIsland(x, z) {
-  if (Math.hypot(x, z) <= CFG.islandRadius - 1.2) return true;
-  // dock walkway — runs the full length of the planks to the edge
-  if (Math.abs(x) <= 2.1 && z >= CFG.islandRadius - 1.5 && z <= DOCK_EDGE_Z - 0.5) return true;
+  // ChatGPT island: walkable where the terrain is above the sea (-2.2 m)
+  // — the whole island, beach to city, is explorable
+  if (groundHeight(x, z) > -2.2) return true;
+  // pier walkway — runs the full length of the planks to the edge
+  if (Math.abs(x - PIER.x) <= 2.1 && z >= PIER.z0 - 0.5 && z <= DOCK_EDGE_Z - 0.5) return true;
   // west rock spot
-  if (Math.hypot(x + 21.5, z - 8) <= 3.4) return true;
+  if (Math.hypot(x - PIER.rockX, z - PIER.rockZ) <= 3.4) return true;
   return false;
 }
 // ONE solid-obstacle list for movement — player AND cat share it
@@ -1464,13 +1401,13 @@ function isOnIsland(x, z) {
 // rotation corners + player radius.
 const PLAYER_R = 0.65;
 const obstacles = [
-  { kind: 'box', cx: -8, cz: -16, hx: 3.9, hz: 3.8 }, // hut walls
-  ...pines.map((p) => ({ kind: 'circle', x: p.position.x, z: p.position.z, r: p.userData.trunkR || 1.2 })),
-  ...shoreRocks.map((rk) => ({ kind: 'circle', x: rk.position.x, z: rk.position.z, r: rk.geometry.parameters.radius + PLAYER_R })),
-  ...[[-2, 28], [2, 28], [-2, 36], [2, 36]].map(([x, z]) => ({ kind: 'circle', x, z, r: 0.22 + PLAYER_R })), // dock posts
-  ...[[-3, 26], [3, 26], [-20, 8], [20, 8]].map(([x, z]) => ({ kind: 'circle', x, z, r: 0.12 + PLAYER_R })), // lantern poles
-  { kind: 'circle', x: -28, z: -108, r: 7 + PLAYER_R }, // lighthouse rock (far offshore, unreachable — listed for completeness)
-  { kind: 'circle', x: -30, z: -40, r: 2.5 + PLAYER_R }, // boat hull (in the water, unreachable — listed for completeness)
+  { kind: 'box', cx: PIER.hutX, cz: PIER.hutZ, hx: 3.9, hz: 3.8 }, // hut walls
+  // ChatGPT forest: every trunk and boulder is solid (radius + player radius)
+  ...forestSolids.map((s) => ({ kind: 'circle', x: s.x, z: s.z, r: s.r + PLAYER_R })),
+  ...[[-2, 945], [2, 945], [-2, 960], [2, 960], [-2, 975], [2, 975]].map(([x, z]) => ({ kind: 'circle', x, z, r: 0.22 + PLAYER_R })), // pier posts
+  ...[[-3, 945], [3, 945], [-20, 935], [20, 935]].map(([x, z]) => ({ kind: 'circle', x, z, r: 0.12 + PLAYER_R })), // lantern poles
+  { kind: 'circle', x: PIER.lightX, z: PIER.lightZ, r: 7 + PLAYER_R }, // lighthouse rock (far offshore, unreachable — listed for completeness)
+  { kind: 'circle', x: PIER.boatX, z: PIER.boatZ, r: 2.5 + PLAYER_R }, // boat hull (in the water, unreachable — listed for completeness)
 ];
 function obstacleAt(x, z) { // the obstacle at this point, or null
   for (const o of obstacles) {
@@ -1517,7 +1454,7 @@ function updateMovement(dt) {
   let needDodge = null, needLift = false;
   for (const off of DODGE_STEPS) {
     const a = S.camYaw + off;
-    dodgeTry.set(S.pos.x + Math.sin(a) * S.camDist, S.camDist * 0.58, S.pos.z + Math.cos(a) * S.camDist);
+    dodgeTry.set(S.pos.x + Math.sin(a) * S.camDist, S.pos.y + S.camDist * 0.58, S.pos.z + Math.cos(a) * S.camDist);
     if (!viewBlocked(camTarget, dodgeTry) && !pointInCanopy(dodgeTry)) { needDodge = off; break; }
   }
   if (needDodge === null) { needDodge = 0; needLift = true; }
@@ -1563,6 +1500,9 @@ function updateMovement(dt) {
       else if (canGo(nx, S.pos.z)) { S.pos.x = nx; }
       else if (canGo(S.pos.x, nz)) { S.pos.z = nz; }
     }
+    // ChatGPT island: the ground is NOT flat — Boy stands on the terrain
+    // (beach slope, hills, city plain) or on the pier deck when he is on it
+    S.pos.y = groundY(S.pos.x, S.pos.z);
     // face the direction he ACTUALLY moved (the slide direction when
     // gliding around a rock), smoothed (LUMO) — never snap
     const ax = S.pos.x - ox, az = S.pos.z - oz;
@@ -1589,12 +1529,12 @@ function updateMovement(dt) {
   // zooms. And it NEVER auto-zooms: the distance is the player's chosen
   // S.camDist, period — dodging swings it or lifts it, never pulls it in.
   S.camDist += (S.camDistTarget - S.camDist) * Math.min(1, dt * 6);
-  const camH = S.camDist * 0.58 + S.camLift * (13.5 - S.camDist * 0.58);
+  const camH = S.pos.y + S.camDist * 0.58 + S.camLift * (12 - S.camDist * 0.58);
   const camPos = new THREE.Vector3(
     S.pos.x + Math.sin(effYaw) * S.camDist, camH,
     S.pos.z + Math.cos(effYaw) * S.camDist);
   keepCameraOut(camPos); // safety net: the dodge target must never sit inside solid geometry
-  camTarget.lerp(new THREE.Vector3(S.pos.x, 3.2, S.pos.z), 1 - Math.pow(0.001, dt));
+  camTarget.lerp(new THREE.Vector3(S.pos.x, S.pos.y + 2, S.pos.z), 1 - Math.pow(0.001, dt));
   camera.position.lerp(camPos, 1 - Math.pow(0.001, dt));
   keepCameraOut(camera.position); // safety net: the lerp path can cut a corner through the hut
   camera.lookAt(camTarget);
@@ -2218,7 +2158,14 @@ function animate() {
     const pos = waterGeo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = waterBase[i * 3], y = waterBase[i * 3 + 1];
-      pos.array[i * 3 + 2] = waveHeight(x, -y);
+      // the wave plane is centred on the pier now, so local coords are
+      // NOT world coords: add the plane offset. And fade the waves to
+      // flat at the plane's edge (600 m square) so the seam with the
+      // flat far ocean 5 cm below is invisible.
+      const wx = x + water.position.x, wz = -y + water.position.z;
+      const edge = Math.max(Math.abs(x), Math.abs(y)) / 300;
+      const fade = 1 - Math.max(0, (edge - 0.7) / 0.3);
+      pos.array[i * 3 + 2] = waveHeight(wx, wz) * fade;
     }
     pos.needsUpdate = true;
     waterGeo.computeVertexNormals();
@@ -2227,7 +2174,7 @@ function animate() {
     // sunset sea life: seaweed sways, foam rides the waves, sparkles twinkle
     seaweeds.forEach((w) => { w.rotation.z = w.userData.tilt + Math.sin(elapsed * 0.8 + w.userData.sway) * 0.08; });
     foamPatches.forEach((f) => {
-      f.position.y = -2.2 + waveHeight(f.position.x, f.position.z) + 0.06;
+      f.position.y = PIER.seaY + waveHeight(f.position.x, f.position.z) + 0.06;
       f.scale.setScalar(1 + Math.sin(elapsed * 1.2 + f.userData.phase) * 0.12);
     });
     sparkles.material.opacity = 0.35 + Math.sin(elapsed * 2.2) * 0.2 + 0.15;
@@ -2280,16 +2227,18 @@ function animate() {
         playCatAnim('idle');
         catGroup.rotation.y += Math.sin(elapsed * 0.25) * 0.0015;
       }
+      // Annisa walks on the same ground as Boy (terrain or pier deck)
+      catGroup.position.y = groundY(catGroup.position.x, catGroup.position.z);
     }
     // swimming fish
     swimFish.forEach((f) => {
       f.userData.a += f.userData.speed * dt * 0.4;
-      f.position.set(Math.cos(f.userData.a) * f.userData.r, f.userData.y, Math.sin(f.userData.a) * f.userData.r);
+      f.position.set(f.userData.cx + Math.cos(f.userData.a) * f.userData.r, f.userData.y, f.userData.cz + Math.sin(f.userData.a) * f.userData.r);
       f.rotation.y = -f.userData.a;
     });
     if (legendFish.visible) {
       legendFish.userData.a += legendFish.userData.speed * dt * 0.4;
-      legendFish.position.set(Math.cos(legendFish.userData.a) * legendFish.userData.r, legendFish.userData.y + Math.sin(elapsed * 1.5) * 0.4, Math.sin(legendFish.userData.a) * legendFish.userData.r);
+      legendFish.position.set(PIER.x + Math.cos(legendFish.userData.a) * legendFish.userData.r, legendFish.userData.y + Math.sin(elapsed * 1.5) * 0.4, PIER.spotZ + Math.sin(legendFish.userData.a) * legendFish.userData.r);
       legendFish.rotation.y = -legendFish.userData.a;
       legendLight.intensity = 1.8 + Math.sin(elapsed * 3) * 0.8;
     }
@@ -2299,7 +2248,7 @@ function animate() {
         sp.ring.material.opacity = 0.6 + Math.sin(elapsed * 2.5 + i) * 0.3;
         sp.ring.scale.setScalar(1 + Math.sin(elapsed * 2.5 + i) * 0.06);
         sp.zoneDisc.material.opacity = 0.10 + Math.sin(elapsed * 2.5 + i) * 0.05;
-        sp.arrow.position.y = 5.2 + Math.sin(elapsed * 2 + i) * 0.35;
+        sp.arrow.position.y = sp.pos.y + 3.9 + Math.sin(elapsed * 2 + i) * 0.35;
         sp.zoneDisc.visible = true; sp.arrow.visible = true;
       } else {
         sp.ring.visible = false; sp.zoneDisc.visible = false; sp.arrow.visible = false;
@@ -2475,10 +2424,11 @@ window.__PULAU__ = { S, CFG, say, setCamDist, get fisherman() { return fisherman
   },
   get seaweedCount() { return seaweeds.length; }, get foamCount() { return foamPatches.length; },
   get lighthouse() { return lighthouse; }, get sparkleCount() { return sparkleGeo.attributes.position.count; },
-  get pineCount() { return pines.length; }, get dragonflyCount() { return dragonflies.length; },
+  get treeCount() { return forestSolids.filter((s) => s.tree).length; }, get rockCount() { return forestSolids.filter((s) => !s.tree).length; }, get dragonflyCount() { return dragonflies.length; },
+  get hutBox() { return viewBlockers[0]; }, get canopyCyls() { return canopyCyls; }, get viewBlockers() { return viewBlockers; },
   get obstacleCount() { return obstacles.length; }, blockedAt, obstacleAt,
   get camDodge() { return S.camDodge; }, get camLift() { return S.camLift; },
-  get groundedIsland() { return typeof seaBase !== 'undefined' && typeof sandRing !== 'undefined'; },
+  get groundedIsland() { return typeof islandWorld !== 'undefined' && !!islandWorld.terrain; },
   sayState() {
     const b = document.getElementById('speech-bubble');
     return { visible: !b.classList.contains('hidden'), talking: b.classList.contains('talking'),
@@ -2517,9 +2467,9 @@ async function autotest() {
     ok('cat head bone found', !!window.__PULAU__.catHeadBone, '');
     ok('lighthouse present', !!window.__PULAU__.lighthouse, '');
     ok('seaweed + foam + sparkles present', window.__PULAU__.seaweedCount >= 20 && window.__PULAU__.foamCount >= 8 && window.__PULAU__.sparkleCount >= 100, 'seaweed=' + window.__PULAU__.seaweedCount + ' foam=' + window.__PULAU__.foamCount + ' sparkles=' + window.__PULAU__.sparkleCount);
-    ok('pine trees present', window.__PULAU__.pineCount >= 6, 'pines=' + window.__PULAU__.pineCount);
+    ok('ChatGPT forest present (trees + boulders)', window.__PULAU__.treeCount >= 100 && window.__PULAU__.rockCount >= 50, 'trees=' + window.__PULAU__.treeCount + ' rocks=' + window.__PULAU__.rockCount);
     ok('dragonflies present', window.__PULAU__.dragonflyCount === 3, 'dragonflies=' + window.__PULAU__.dragonflyCount);
-    ok('island grounded in the sea (sand ring + rock base, no floating underside)', window.__PULAU__.groundedIsland, '');    // dialogue: say() shows a bubble anchored above the speaker. The test
+    ok('ChatGPT island grounded in the sea (terrain + seabed, no floating underside)', window.__PULAU__.groundedIsland, '');    // dialogue: say() shows a bubble anchored above the speaker. The test
     // line queues behind any greeting/idle line already showing (the GLB
     // wait can take ~50 s), so wait for the bubble to go idle first, then
     // say the line and poll until it actually appears (a fixed 8 s window
@@ -2561,14 +2511,14 @@ async function autotest() {
     await sleep(6000);
     const ad = window.__PULAU__.armDir();
     ok('idle pose: arms hang down, not T-pose', !!ad && ad[1] < -0.7, 'armDir=[' + (ad || []).map((v) => v.toFixed(2)).join(',') + '] poseBlend=' + window.__PULAU__.poseBlend.toFixed(2));
-    // ring zone: the dock ring moved to the dock edge (z=36, radius 3) —
+    // ring zone: the pier-end ring is at (0, 1.3, 977), radius 3 —
     // standing 2 m from it still counts, and the "press SPACE" prompt shows
-    S.pos.set(0, 1.2, 34); if (fisherman) fisherman.position.copy(S.pos);
+    S.pos.set(PIER.x, PIER.deckY, PIER.spotZ - 2); if (fisherman) fisherman.position.copy(S.pos);
     for (let i = 0; i < 25 && !S.currentSpot; i++) await sleep(400);
     ok('ring zone forgiving (2 m away still in zone)', !!S.currentSpot, S.currentSpot && S.currentSpot.name);
     ok('cast prompt shows in zone', !$('cast-prompt').classList.contains('hidden'), '');
-    // teleport to dock spot and cast
-    S.pos.set(0, 1.2, 35); if (fisherman) fisherman.position.copy(S.pos);
+    // teleport to pier-end spot and cast
+    S.pos.set(PIER.x, PIER.deckY, PIER.spotZ - 1); if (fisherman) fisherman.position.copy(S.pos);
     await sleep(300);
     // S.currentSpot is set once per rendered frame in updateMovement —
     // poll instead of a fixed sleep: at ~2 fps in swiftshader, 300 ms
@@ -2601,7 +2551,7 @@ async function autotest() {
     ok('coins awarded', S.coins > 0, 'coins=' + S.coins);
     // cat catch-up: teleport the fisherman far from the cat — she must
     // teleport/follow back instead of being left far behind
-    S.pos.set(0, 1.2, -20); if (fisherman) fisherman.position.copy(S.pos);
+    S.pos.set(0, groundHeight(0, -20), -20); if (fisherman) fisherman.position.copy(S.pos);
     await sleep(6000);
     const cd = Math.hypot(S.pos.x - window.__PULAU__.catGroup.position.x, S.pos.z - window.__PULAU__.catGroup.position.z);
     ok('cat catches up when >15 m behind', cd < 6, 'catDist=' + cd.toFixed(1));
@@ -2615,37 +2565,40 @@ async function autotest() {
     ok('clock + phase agree (21:36 = NIGHT)', S.phase === '🌙 NIGHT' && $('clock-line').textContent.indexOf('21:3') === 0, S.phase + ' / ' + $('clock-line').textContent);
     // camera must not end up inside the hut: fisherman west of the hut,
     // camera yaw turned so the camera's rest spot lands INSIDE the hut box
-    // (camYaw = PI/2 puts it 12 m east of him, at x=-2, inside the hut).
+    // (camYaw = PI/2 puts it 12 m east of him, at the hut centre).
     // Snap the camera + look-at target to the pulled-in spot first (the
     // headless frame rate is ~0.5 fps, so a cross-map lerp would not
     // converge in the wait) — the collision code must then KEEP it on the
     // fisherman's side instead of drifting it into the hut.
-    S.pos.set(-14, 1.2, -16); if (fisherman) fisherman.position.copy(S.pos);
+    const hb = window.__PULAU__.hutBox; // {cx, cy, cz, hx, hy, hz}
+    S.pos.set(hb.cx - 12, groundHeight(hb.cx - 12, hb.cz), hb.cz); if (fisherman) fisherman.position.copy(S.pos);
     S.camYaw = Math.PI / 2;
-    window.__PULAU__.camera.position.set(-11.5, 4.5, -16);
-    window.__PULAU__.camTarget.set(-14, 3.2, -16);
+    window.__PULAU__.camera.position.set(hb.cx, hb.cy, hb.cz);
+    window.__PULAU__.camTarget.set(S.pos.x, S.pos.y + 2, S.pos.z);
     await sleep(5000);
     const cp = window.__PULAU__.camera.position;
-    const inHut = cp.x > -11.4 && cp.x < -4.6 && cp.y > 0.5 && cp.y < 8.5 && cp.z > -18.8 && cp.z < -13.2;
-    ok('camera stays out of the hut', !inHut && cp.x < -4.6, 'cam=(' + cp.x.toFixed(1) + ',' + cp.y.toFixed(1) + ',' + cp.z.toFixed(1) + ')');
+    const inHut = cp.x > hb.cx - hb.hx && cp.x < hb.cx + hb.hx && cp.y > hb.cy - hb.hy && cp.y < hb.cy + hb.hy && cp.z > hb.cz - hb.hz && cp.z < hb.cz + hb.hz;
+    const camD = Math.hypot(cp.x - S.pos.x, cp.z - S.pos.z);
+    ok('camera stays out of the hut', !inHut && camD > 8 && camD < 15, 'cam=(' + cp.x.toFixed(1) + ',' + cp.y.toFixed(1) + ',' + cp.z.toFixed(1) + ') dist=' + camD.toFixed(1));
     // camera zoom: default 12 m, wheel/keys clamp at 8–18 m, height scales 0.58x.
-    // The ray from spawn (0,3.2,6) to the 18 m rest spot (0,10.4,24) is clear
-    // of hut/pines, so the zoomed-out camera must actually sit ~18 m back.
+    // The ray from the spawn (0, ~3.5, 938) to the 18 m rest spot
+    // (0, ~12, 956) is clear of hut/trees, so the zoomed-out camera must
+    // actually sit ~18 m back. (Heights are terrain-relative now.)
     ok('camera zoom default is 12 m', S.camDist === 12 && S.camDistTarget === 12, 'camDist=' + S.camDist + ' target=' + S.camDistTarget);
     window.__PULAU__.setCamDist(100);
     ok('zoom clamps at max 18 m', S.camDistTarget === 18, 'target=' + S.camDistTarget);
     window.__PULAU__.setCamDist(1);
     ok('zoom clamps at min 8 m', S.camDistTarget === 8, 'target=' + S.camDistTarget);
     S.camDist = 18; S.camDistTarget = 18;
-    S.pos.set(0, 1.2, 6); if (fisherman) fisherman.position.copy(S.pos);
+    S.pos.set(PIER.spawnX, groundHeight(PIER.spawnX, PIER.spawnZ), PIER.spawnZ); if (fisherman) fisherman.position.copy(S.pos);
     S.camYaw = 0;
-    window.__PULAU__.camera.position.set(0, 18 * 0.58, 6 + 18);
-    window.__PULAU__.camTarget.set(0, 3.2, 6);
+    window.__PULAU__.camera.position.set(PIER.spawnX, S.pos.y + 18 * 0.58, PIER.spawnZ + 18);
+    window.__PULAU__.camTarget.set(PIER.spawnX, S.pos.y + 2, PIER.spawnZ);
     await sleep(5000);
     const zp = window.__PULAU__.camera.position;
     const zd = Math.hypot(zp.x - S.pos.x, zp.z - S.pos.z);
     ok('zoomed-out camera sits ~18 m back', Math.abs(zd - 18) < 2, 'dist=' + zd.toFixed(1));
-    ok('zoomed-out camera height scales (~10.4 m)', Math.abs(zp.y - 18 * 0.58) < 2, 'y=' + zp.y.toFixed(1));
+    ok('zoomed-out camera height scales (~10.4 m above the ground)', Math.abs(zp.y - (S.pos.y + 18 * 0.58)) < 2, 'y=' + zp.y.toFixed(1));
     window.__PULAU__.setCamDist(12); S.camDist = 12; // restore the default
     // fisherman is 1.7 m now (Dell: too big at 1.9 m) — head bone ~1.53 m
     const fh = window.__PULAU__.fishermanHeight();
@@ -2654,11 +2607,14 @@ async function autotest() {
     // head bone ~0.44 m above her paws (was 0.38 m)
     const ch = window.__PULAU__.catHeight();
     ok('cat scaled +15% (head ~0.44 m above paws)', ch !== null && ch > 0.40 && ch < 0.48, 'headH=' + (ch === null ? 'null' : ch.toFixed(2)));
-    // pine trunks are solid: walk straight at two different pines (walk +
-    // run speed, head-on + diagonal) — he must reach the trunk but never
-    // enter its radius (trunk + player radius, min 1.2 m)
-    async function walkAtPine(px, pz, fromX, fromZ, run, label) {
-      S.pos.set(fromX, 1.2, fromZ); if (fisherman) fisherman.position.copy(S.pos);
+    // ChatGPT forest trunks are solid: walk straight at two different
+    // trees (walk + run speed, head-on + diagonal) — he must reach the
+    // trunk but never enter its radius (trunk radius + player radius).
+    // Tree 1 (-9.8, 844.4, scale 0.92): trunk r 2.94, stop 3.59.
+    // Tree 2 (1.7, 830.7, scale 1.15): trunk r 3.68, stop 4.33.
+    // (Positions measured from the module itself — deterministic seed.)
+    async function walkAtTree(px, pz, stopD, fromX, fromZ, run, label) {
+      S.pos.set(fromX, groundHeight(fromX, fromZ), fromZ); if (fisherman) fisherman.position.copy(S.pos);
       S.camYaw = Math.atan2(-(px - fromX), -(pz - fromZ));
       S.keys['arrowup'] = true; if (run) S.keys['shift'] = true;
       let minD = Infinity;
@@ -2668,58 +2624,60 @@ async function autotest() {
       for (let i = 0; i < 40; i++) {
         await sleep(500);
         minD = Math.min(minD, Math.hypot(S.pos.x - px, S.pos.z - pz));
-        if (minD < 2.0) break;
+        if (minD < stopD + 0.5) break;
       }
       S.keys['arrowup'] = false; S.keys['shift'] = false;
       const endD = Math.hypot(S.pos.x - px, S.pos.z - pz);
-      ok('pine trunk solid (' + label + ')', minD >= 1.2 && minD < 2.0, 'minD=' + minD.toFixed(2) + ' endD=' + endD.toFixed(2));
+      ok('tree trunk solid (' + label + ')', minD >= stopD - 0.2 && minD < stopD + 1.5, 'minD=' + minD.toFixed(2) + ' endD=' + endD.toFixed(2) + ' stopD=' + stopD);
     }
-    await walkAtPine(12, 14, 12, 20, false, 'pine (12,14) head-on, walk');
-    await walkAtPine(-8, 20, -8, 17, false, 'pine (-8,20) head-on, walk');
-    await walkAtPine(12, 14, 15, 18, true, 'pine (12,14) diagonal, run');
-    // cat teleport never lands her inside a trunk: stand the fisherman so
-    // the 2 m-behind spot IS the pine (-8,20), then strand the cat far away
-    S.pos.set(-8, 1.2, 22); if (fisherman) fisherman.position.copy(S.pos);
+    await walkAtTree(-9.8, 844.4, 3.59, -9.8, 850.4, false, 'tree (-9.8,844.4) head-on, walk');
+    await walkAtTree(1.7, 830.7, 4.33, 1.7, 836.7, false, 'tree (1.7,830.7) head-on, walk');
+    await walkAtTree(-9.8, 844.4, 3.59, -6.8, 847.4, true, 'tree (-9.8,844.4) diagonal, run');
+    // cat teleport never lands her inside a trunk: stand the fisherman 5 m
+    // south of tree (-9.8, 844.4), facing south (heading 0) — the 2 m-behind
+    // spot is 3 m from the trunk (inside its 3.59 stop radius), so she must
+    // fall back to the player instead of landing in the trunk.
+    S.pos.set(-9.8, groundHeight(-9.8, 849.4), 849.4); if (fisherman) fisherman.position.copy(S.pos);
     S.heading = 0; if (fisherman) fisherman.rotation.y = 0;
     window.__PULAU__.catGroup.position.set(20, 1.2, -20);
     await sleep(4000);
     const cdx = window.__PULAU__.catGroup.position.x, cdz = window.__PULAU__.catGroup.position.z;
-    const catPineD = Math.hypot(cdx - (-8), cdz - 20);
+    const catTreeD = Math.hypot(cdx - (-9.8), cdz - 844.4);
     const catPlayerD = Math.hypot(cdx - S.pos.x, cdz - S.pos.z);
-    ok('cat teleport avoids the trunk (falls back to the player)', catPineD >= 1.2 && catPlayerD < 3, 'catPineD=' + catPineD.toFixed(2) + ' catPlayerD=' + catPlayerD.toFixed(2));
-    // camera never sits inside a pine canopy, even at default zoom with a
+    ok('cat teleport avoids the trunk (falls back to the player)', catTreeD >= 3.59 && catPlayerD < 3, 'catTreeD=' + catTreeD.toFixed(2) + ' catPlayerD=' + catPlayerD.toFixed(2));
+    // camera never sits inside a tree canopy, even at default zoom with a
     // tree between the player and the camera (Dell: canopy filled the screen)
-    S.pos.set(-8, 1.2, 17.5); if (fisherman) fisherman.position.copy(S.pos);
+    // Tree (-9.8, 844.4): player 6 m north of it, camera 12 m south of
+    // the player — the trunk is between them, the canopy is above.
+    S.pos.set(-9.8, groundHeight(-9.8, 838.4), 838.4); if (fisherman) fisherman.position.copy(S.pos);
     S.camYaw = 0; S.camDist = 12; S.camDistTarget = 12;
-    window.__PULAU__.camera.position.set(-8, 12 * 0.58, 17.5 + 12);
-    window.__PULAU__.camTarget.set(-8, 3.2, 17.5);
+    window.__PULAU__.camera.position.set(-9.8, S.pos.y + 12 * 0.58, 838.4 + 12);
+    window.__PULAU__.camTarget.set(-9.8, S.pos.y + 2, 838.4);
     await sleep(5000);
     const cc = window.__PULAU__.camera.position;
     const camPlayerD = Math.hypot(cc.x - S.pos.x, cc.z - S.pos.z);
-    const inCanopy = [[-16, -12], [15, -15], [-19, 6], [12, 14], [-8, 20], [20, 2], [-13, -20]]
-      .some(([px, pz]) => Math.hypot(cc.x - px, cc.z - pz) < 3.1 && cc.y > 1 && cc.y < 13);
-    ok('camera stays out of pine canopies', !inCanopy && camPlayerD >= 3, 'cam=(' + cc.x.toFixed(1) + ',' + cc.y.toFixed(1) + ',' + cc.z.toFixed(1) + ') dist=' + camPlayerD.toFixed(1));
+    const inCanopy = window.__PULAU__.canopyCyls.some((c) => Math.hypot(cc.x - c.x, cc.z - c.z) < c.r && cc.y > c.y0 && cc.y < c.y1);
+    ok('camera stays out of tree canopies', !inCanopy && camPlayerD >= 3, 'cam=(' + cc.x.toFixed(1) + ',' + cc.y.toFixed(1) + ',' + cc.z.toFixed(1) + ') dist=' + camPlayerD.toFixed(1));
     // CAMERA NEVER AUTO-ZOOMS (Dell, 2026-12-05): the old raycast pulled
     // the camera in whenever a canopy blocked the view line, so it zoomed
     // on its own every time he walked under a tree. Same spot as above
-    // (pine (-8,20) between player and camera): the zoom the player set
-    // must stay, and the camera must stay ~its distance back.
+    // (tree (-9.8,844.4) between player and camera): the zoom the player
+    // set must stay, and the camera must stay ~its distance back.
     {
       const d12 = Math.hypot(cc.x - S.pos.x, cc.z - S.pos.z);
-      ok('camera never auto-zooms under a pine (12 m kept)', S.camDist === 12 && Math.abs(d12 - 12) < 1.5, 'camDist=' + S.camDist + ' horizDist=' + d12.toFixed(1) + ' dodge=' + S.camDodge.toFixed(2));
+      ok('camera never auto-zooms under a tree (12 m kept)', S.camDist === 12 && Math.abs(d12 - 12) < 1.5, 'camDist=' + S.camDist + ' horizDist=' + d12.toFixed(1) + ' dodge=' + S.camDodge.toFixed(2));
     }
     window.__PULAU__.setCamDist(18); S.camDist = 18;
-    S.pos.set(-8, 1.2, 17.5); if (fisherman) fisherman.position.copy(S.pos);
+    S.pos.set(-9.8, groundHeight(-9.8, 838.4), 838.4); if (fisherman) fisherman.position.copy(S.pos);
     S.camYaw = 0;
-    window.__PULAU__.camera.position.set(-8, 18 * 0.58, 17.5 + 18);
-    window.__PULAU__.camTarget.set(-8, 3.2, 17.5);
+    window.__PULAU__.camera.position.set(-9.8, S.pos.y + 18 * 0.58, 838.4 + 18);
+    window.__PULAU__.camTarget.set(-9.8, S.pos.y + 2, 838.4);
     await sleep(5000);
     {
       const c18 = window.__PULAU__.camera.position;
       const d18 = Math.hypot(c18.x - S.pos.x, c18.z - S.pos.z);
-      const inCanopy18 = [[-16, -12], [15, -15], [-19, 6], [12, 14], [-8, 20], [20, 2], [-13, -20]]
-        .some(([px, pz]) => Math.hypot(c18.x - px, c18.z - pz) < 3.1 && c18.y > 1 && c18.y < 13);
-      ok('camera never auto-zooms under a pine (18 m kept)', S.camDist === 18 && Math.abs(d18 - 18) < 1.5 && !inCanopy18, 'camDist=' + S.camDist + ' horizDist=' + d18.toFixed(1) + ' inCanopy=' + inCanopy18);
+      const inCanopy18 = window.__PULAU__.canopyCyls.some((c) => Math.hypot(c18.x - c.x, c18.z - c.z) < c.r && c18.y > c.y0 && c18.y < c.y1);
+      ok('camera never auto-zooms under a tree (18 m kept)', S.camDist === 18 && Math.abs(d18 - 18) < 1.5 && !inCanopy18, 'camDist=' + S.camDist + ' horizDist=' + d18.toFixed(1) + ' inCanopy=' + inCanopy18);
     }
     window.__PULAU__.setCamDist(12); S.camDist = 12; // restore the default
     // EVERYTHING solid (Dell, 2026-12-05): the old blockedAt only knew the
@@ -2727,7 +2685,7 @@ async function autotest() {
     // lantern poles. Walk straight at each kind: he must reach it but
     // never enter its radius.
     async function walkAt(x, z, r, fromX, fromZ, camYawV, label) {
-      S.pos.set(fromX, 1.2, fromZ); if (fisherman) fisherman.position.copy(S.pos);
+      S.pos.set(fromX, groundHeight(fromX, fromZ), fromZ); if (fisherman) fisherman.position.copy(S.pos);
       S.camYaw = camYawV; S.camDodge = 0;
       S.keys['arrowup'] = true;
       let minD = Infinity;
@@ -2742,22 +2700,21 @@ async function autotest() {
       const endD = Math.hypot(S.pos.x - x, S.pos.z - z);
       ok('solid: ' + label, minD >= r && minD < r + 1.5, 'minD=' + minD.toFixed(2) + ' endD=' + endD.toFixed(2) + ' r=' + r);
     }
-    await walkAt(23, -8, 3.25, 23, -2, 0, 'shore rock (23,-8) head-on');
-    await walkAt(2, 28, 0.87, 2, 25, Math.PI, 'dock post (2,28) head-on');
-    await walkAt(3, 26, 0.77, 3, 23, Math.PI, 'lantern pole (3,26) head-on');
-    await walkAt(-8, -16, 3.7, -8, -9, 0, 'hut wall head-on (box, min dist ~3.8)');
-    // SLIDE, don't stop dead ("kaku"): walk at the shore rock OFF-CENTER
+    // Boulder (179, 851.3, scale 0.78): r 3.9, stop 4.55. Pier post (2,960):
+    // r 0.87. Lantern pole (3,945): r 0.77. Hut wall: box hz 3.8.
+    await walkAt(179, 851.3, 4.55, 179, 857.3, 0, 'boulder (179,851.3) head-on');
+    await walkAt(2, 960, 0.87, 2, 957, Math.PI, 'pier post (2,960) head-on');
+    await walkAt(3, 945, 0.77, 3, 942, Math.PI, 'lantern pole (3,945) head-on');
+    await walkAt(-32, 922, 3.8, -32, 929, 0, 'hut wall head-on (box, min dist ~3.8)');
+    // SLIDE, don't stop dead ("kaku"): walk at the boulder OFF-CENTER
     // (aim 1.5 m beside its middle) — he must glide around it along the
     // tangent, still moving sideways while in contact, never entering it.
-    // (The first version of this test started at (27,-3) — in the SEA,
-    // hypot 27.2 > walkable 24.8 — so he could not move at all. The start
-    // here is (24,-2), on the island.)
     {
-      const rx = 23, rz = -8, rr = 3.25;
-      const startX = 24, startZ = -4, aimX = 24.5, aimZ = -8; // on-island start, aim 1.5 m beside the rock's middle
+      const rx = 179, rz = 851.3, rr = 4.55;
+      const startX = 180, startZ = 855.3, aimX = 180.5, aimZ = 851.3; // on-island start, aim 1.5 m beside the boulder's middle
       const dx = aimX - startX, dz = aimZ - startZ;
       const dl = Math.hypot(dx, dz);
-      S.pos.set(startX, 1.2, startZ); if (fisherman) fisherman.position.copy(S.pos);
+      S.pos.set(startX, groundHeight(startX, startZ), startZ); if (fisherman) fisherman.position.copy(S.pos);
       S.camYaw = Math.atan2(-(dx / dl), -(dz / dl)); S.camDodge = 0;
       const sx0 = S.pos.x, sz0 = S.pos.z;
       S.keys['arrowup'] = true; S.keys['shift'] = true; // run: headless swiftshader crawls (~0.1 fps looking south into the sunset), so cover the 0.9 m to the rock in as few frames as possible
@@ -2773,30 +2730,31 @@ async function autotest() {
       const moved = Math.hypot(S.pos.x - sx0, S.pos.z - sz0);
       ok('slide: glides around the rock instead of stopping dead', minD >= rr && lat > 0.5 && moved > 2, 'minD=' + minD.toFixed(2) + ' lateral=' + lat.toFixed(2) + ' moved=' + moved.toFixed(2));
     }
-    // cat respects the same obstacle list AND slides around a rock: she
-    // starts south of the shore rock (23,-8), the fisherman waits north of
-    // it — her straight path crosses the rock's circle, so she must glide
-    // around it and still catch up, never entering it.
+    // cat respects the same obstacle list AND slides around a boulder: she
+    // starts south of the boulder (179, 851.3), the fisherman waits north
+    // of it — her straight path (3 m east of the centre) crosses the
+    // boulder's circle, so she must glide around it and still catch up,
+    // never entering it.
     {
-      S.pos.set(20, 1.2, -2); if (fisherman) fisherman.position.copy(S.pos);
-      window.__PULAU__.catGroup.position.set(20, 1.2, -12);
+      S.pos.set(182, groundHeight(182, 844), 844); if (fisherman) fisherman.position.copy(S.pos);
+      window.__PULAU__.catGroup.position.set(182, groundHeight(182, 858), 858);
       let minD = Infinity, caughtUp = false;
       for (let i = 0; i < 90; i++) {
         await sleep(500);
         const cp = window.__PULAU__.catGroup.position;
-        minD = Math.min(minD, Math.hypot(cp.x - 23, cp.z - (-8)));
+        minD = Math.min(minD, Math.hypot(cp.x - 179, cp.z - 851.3));
         if (Math.hypot(cp.x - S.pos.x, cp.z - S.pos.z) < 3) { caughtUp = true; break; }
       }
       const cp = window.__PULAU__.catGroup.position;
       const catD = Math.hypot(cp.x - S.pos.x, cp.z - S.pos.z);
-      ok('cat slides around the rock and catches up', minD >= 3.25 && caughtUp, 'minD=' + minD.toFixed(2) + ' catPlayerD=' + catD.toFixed(2));
+      ok('cat slides around the boulder and catches up', minD >= 4.55 && caughtUp, 'minD=' + minD.toFixed(2) + ' catPlayerD=' + catD.toFixed(2));
     }
     // restore the opening view for the final screenshot (smaller fisherman
     // at default zoom — he must no longer dominate the frame)
-    S.pos.set(0, 1.2, 6); if (fisherman) fisherman.position.copy(S.pos);
+    S.pos.set(PIER.spawnX, groundHeight(PIER.spawnX, PIER.spawnZ), PIER.spawnZ); if (fisherman) fisherman.position.copy(S.pos);
     S.camYaw = 0; S.camDist = 12; S.camDistTarget = 12;
-    window.__PULAU__.camera.position.set(0, 12 * 0.58, 6 + 12);
-    window.__PULAU__.camTarget.set(0, 3.2, 6);
+    window.__PULAU__.camera.position.set(PIER.spawnX, S.pos.y + 12 * 0.58, PIER.spawnZ + 12);
+    window.__PULAU__.camTarget.set(PIER.spawnX, S.pos.y + 2, PIER.spawnZ);
     await sleep(2000);
     ok('no page errors', S.errors.length === 0, S.errors.join('; '));
   } catch (e) { log.push('FAIL exception — ' + (e && e.message)); }
