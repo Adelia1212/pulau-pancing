@@ -1200,7 +1200,32 @@ function boyCityScaffoldModel(target) {
     boyCityBox(0.15, 0.15, half * 2 + 0.4, beamM, half, y, 0, g);
   }
   boyCityBox(half * 2, 0.15, 2, beamM, 0, 0.8, 0, g);
+  // a big hammer floating above the scaffold (Dell, 2026-12-06): so it is
+  // clearly visible that the plot is under construction. Procedural (a
+  // brown handle + a grey head, tilted like mid-swing); it bobs up and
+  // down and slowly turns — animated per frame by boyCityAnimateHammers().
+  const hammer = new THREE.Group();
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 1.8, 8), boyCityMat(0x8a5a2a));
+  hammer.add(handle);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.35, 0.35), boyCityMat(0x555555));
+  head.position.set(0, 0.95, 0);
+  hammer.add(head);
+  hammer.rotation.z = Math.PI / 5;
+  hammer.position.set(0, 4.6, 0);
+  hammer.userData.baseY = 4.6;
+  g.add(hammer);
+  g.userData.hammer = hammer;
   return g;
+}
+// the hammer above a building under construction bobs + turns (Dell,
+// 2026-12-06) so it is clearly visible that the plot is being built.
+function boyCityAnimateHammers(elapsed) {
+  for (const e of boyCityPlots) {
+    const h = e.group && e.group.userData && e.group.userData.hammer;
+    if (!h || !e.constructing) continue;
+    h.position.y = h.userData.baseY + Math.sin(elapsed * 2.2) * 0.35;
+    h.rotation.y = elapsed * 0.8;
+  }
 }
 function boyCityStartConstruction(entry, target) {
   const hours = boyCityHoursFor(entry.level);
@@ -1292,7 +1317,7 @@ function boyCityRefreshPanel() {
     boyCityPanelTitle.textContent = '🚧 ' + e.plot.name + ' — sedang dibangun';
     boyCityPanelMsg('Selesai dalam ' + boyCityFormatRemaining(left) + ' (ke Lv' + e.constructing.target + ')');
     btn.style.display = ''; btn.disabled = S.coins < cost; btn.style.background = '#f39c12';
-    btn.textContent = '⚡ Percepat (' + cost + ' 🪙)';
+    btn.textContent = '⚡ Percepat (' + cost + ' coin)';
     btn.onclick = () => boyCitySpeedUp(e);
   } else if (lv === 0) {
     btn.style.display = ''; btn.disabled = false; btn.style.background = '#27ae60';
@@ -3445,7 +3470,7 @@ function updateHUD() {
       if (!target) { b.textContent = 'Tidak ada yang dibangun'; b.disabled = true; b.classList.remove('owned'); }
       else {
         const cost = boyCitySpeedupCost(target);
-        b.textContent = 'Percepat · ' + cost + ' 🪙 (' + target.plot.name + ')';
+        b.textContent = 'Percepat · ' + cost + ' coin (' + target.plot.name + ')';
         b.disabled = S.coins < cost; b.classList.remove('owned');
       }
       return;
@@ -3760,6 +3785,7 @@ function animate() {
 
   if (S.started && !S.paused) {
     boyCityUpdatePanel();
+    boyCityAnimateHammers(elapsed);
     if (!boyCityCheckConstruction.last || Date.now() - boyCityCheckConstruction.last >= 1000) {
       boyCityCheckConstruction.last = Date.now();
       if (typeof boyCityCheckConstruction === 'function') boyCityCheckConstruction();

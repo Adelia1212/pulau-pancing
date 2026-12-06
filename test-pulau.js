@@ -925,6 +925,16 @@ check('asphalt road from the city gate to the beach (Dell 2026-12-05) — a ribb
   html.includes('boyCityMat(0x333333, 1)') &&
   html.includes('boyCityMat(0xeeeeee, 1)') &&
   html.includes('dashed centre line'));
+check('speed-up cost is written out in full (Dell 2026-12-06: "percepat harusnya ada lengkap 240 coin bukan 240 doang") — the panel and shop buttons say "240 coin", not just the number + an emoji',
+  html.includes("btn.textContent = '⚡ Percepat (' + cost + ' coin)';") &&
+  html.includes("b.textContent = 'Percepat · ' + cost + ' coin (' + target.plot.name + ')';") &&
+  !html.includes("btn.textContent = '⚡ Percepat (' + cost + ' 🪙)';"));
+check('a hammer floats above a building under construction (Dell 2026-12-06: "saat membangun ada gambar palu di atas bangunannya agar jelas terlihat sedang di bangun") — procedural hammer (handle + head) on the scaffold, bobbing + turning every frame',
+  html.includes('function boyCityScaffoldModel(target)') &&
+  html.includes('g.userData.hammer = hammer;') &&
+  html.includes('function boyCityAnimateHammers(elapsed)') &&
+  html.includes('h.position.y = h.userData.baseY + Math.sin(elapsed * 2.2) * 0.35;') &&
+  html.includes('boyCityAnimateHammers(elapsed);'));
 check('construction cooldown (Dell 2026-12-05: build 12 h, upgrade Lv1->Lv2 24 h, speed up with coins from fishing) — countdown engine, scaffold while building, panel + shop speed-up, loaded from save at init',
   html.includes('const BOY_CITY_BUILD_HOURS = 12;') &&
   html.includes('const BOY_CITY_UPGRADE_HOURS = 24;') &&
@@ -941,7 +951,7 @@ check('construction cooldown (Dell 2026-12-05: build 12 h, upgrade Lv1->Lv2 24 h
   html.includes("boyCityStartConstruction(entry, 1);") &&
   html.includes("boyCityStartConstruction(entry, 2);") &&
   html.includes("if (e.constructing) {") &&
-  html.includes("btn.textContent = '⚡ Percepat (' + cost + ' 🪙)';") &&
+  html.includes("btn.textContent = '⚡ Percepat (' + cost + ' coin)';") &&
   html.includes("{ id: 'speedup', name: 'Percepat Pembangunan', icon: '⚡', cost: 0,") &&
   html.includes("if (item.id === 'speedup') {") &&
   html.includes("boyCityCheckConstruction.last = Date.now();"));
