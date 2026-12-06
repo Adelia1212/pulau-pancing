@@ -251,8 +251,8 @@ check('car: parked on the beach near the pier, facing the city (x 10, z 925, hea
 check('car: scaled to a real pickup (~4.4 m) and centred on its group',
   html.includes('CAR_SCALE = 2.3') && html.includes('c.scale.setScalar(CAR_SCALE)') &&
   html.includes('c.position.sub(center)'));
-check('car: CFG speeds (max 18, reverse 5, turn 0.6) — the 900 m trip in ~50 s',
-  html.includes('carMaxSpeed: 18') && html.includes('carReverseSpeed: 5') && html.includes('carTurnRate: 0.6'));
+check('car: CFG speeds (max 30, reverse 5, turn 0.6) — the 900 m trip in ~30 s',
+  html.includes('carMaxSpeed: 30') && html.includes('carReverseSpeed: 5') && html.includes('carTurnRate: 0.6'));
 check('car: board/disembark on E key + touch CAR button',
   html.includes("else if (nearCar()) boardCar();") &&
   html.includes("id=\"touch-car\"") && html.includes("$('touch-car').addEventListener('touchstart'"));
