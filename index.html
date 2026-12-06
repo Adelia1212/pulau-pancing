@@ -445,9 +445,12 @@ function loadCar() {
     const c = gltf.scene;
     // Recentre + scale: the model is 1.9 m long (along X), 1.0 m tall,
     // centred at the origin. Centre it on the group origin and scale it to
-    // ~4.4 m long, then the group carries the position and heading
-    // (rotation.y = heading - PI/2, like the boat, so the model's X length
-    // lies along the driving direction).
+    // ~4.4 m long, then the group carries the position and heading.
+    // rotation.y = heading + PI/2 (NOT -PI/2 like the boat): the Meshy
+    // truck's front (cab, tall) is at local -X and the bed (low) at local
+    // +X, so +PI/2 maps the cab to the world forward direction and the bed
+    // trails behind. -PI/2 faced the truck backwards: Boy stood on the cab
+    // roof and W drove it backwards (Dell, 2026-12-05).
     const box = new THREE.Box3().setFromObject(c);
     const center = box.getCenter(new THREE.Vector3());
     c.position.sub(center);
@@ -457,7 +460,7 @@ function loadCar() {
     // wheels touch the ground: the model is 1.0 m tall (half 0.5), so the
     // group sits half a scaled height above the terrain
     carGroup.position.set(car.x, groundHeight(car.x, car.z) + 0.5 * CAR_SCALE, car.z);
-    carGroup.rotation.y = car.heading - Math.PI / 2;
+    carGroup.rotation.y = car.heading + Math.PI / 2;
     scene.add(carGroup);
     carGLB = c;
   }, undefined, () => { /* the car stays unloaded on failure — drive later */ });
@@ -3840,7 +3843,7 @@ function animate() {
     // the car: follows the terrain, heading + lean from driving
     if (carGroup) {
       carGroup.position.set(car.x, groundHeight(car.x, car.z) + 0.5 * CAR_SCALE, car.z);
-      carGroup.rotation.y = car.heading - Math.PI / 2;
+      carGroup.rotation.y = car.heading + Math.PI / 2;
       carGroup.rotation.z = -(S.onCar ? car.turn * 0.03 : 0); // lean into turns
     }
     // dragonflies flutter near the water; mist drifts low over the sea

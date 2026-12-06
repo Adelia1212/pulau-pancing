@@ -279,7 +279,10 @@ check('car: idle pose applies while driving (he stands in the bed, the car moves
   html.includes("(!S.moving || S.onBoat || S.onCar)"));
 check('car: visual follows the terrain + heading and leans into turns',
   html.includes('if (carGroup) {') && html.includes('carGroup.position.set(car.x, groundHeight(car.x, car.z) + 0.5 * CAR_SCALE, car.z);') &&
-  html.includes('carGroup.rotation.y = car.heading - Math.PI / 2'));
+  html.includes('carGroup.rotation.y = car.heading + Math.PI / 2'));
+check('car: faces the right way (Meshy cab at local -X, so rotation is heading + PI/2, NOT -PI/2 like the boat)',
+  html.includes('car.heading + Math.PI / 2') && !html.includes('carGroup.rotation.y = car.heading - Math.PI / 2') &&
+  html.includes("truck's front (cab, tall) is at local -X"));
 check('car: wheels touch the ground (group sits half a scaled height above the terrain)',
   html.includes('groundHeight(car.x, car.z) + 0.5 * CAR_SCALE'));
 check('fishing gloves on hand bones (mitten-hand fix)', html.includes('gloveMat') && html.includes('mitten') && html.includes('mixamorigLeftHandMiddle4'));
