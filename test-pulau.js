@@ -363,6 +363,15 @@ check('beachgoers are procedural people (long hair for women, trunks for men) + 
   html.includes('function makeBeachgoer(o)') && html.includes('long hair down the back') &&
   html.includes('function makeBeachUmbrella(x, z, color)') &&
   (html.match(/makeBeachUmbrella\(/g) || []).length === 6); // 1 def + 5 calls
+// The crowd must be created AFTER `obstacles` exists — creating it at the
+// top level threw a Temporal Dead Zone error that killed the whole script,
+// so the character download never started and the loading screen stuck at 0%
+// (Dell, 2026-12-05). initBeachgoers() is defined with the builders and
+// called right after `obstacles` (and the car obstacle) are defined.
+check('beach crowd is created after `obstacles` exists (no TDZ — loading must start)',
+  html.includes('function initBeachgoers() {') && html.includes('initBeachgoers();') &&
+  html.indexOf('const obstacles = [') < html.indexOf('initBeachgoers();') &&
+  !html.includes('BEACHGOER_SPOTS.forEach(makeBeachgoer);\n// umbrellas'));
 check('beachgoers are solid and chatters idle-animate (bob, head tilt, gesture)',
   html.includes("obstacles.push({ kind: 'circle', x: o.x, z: o.z, r: o.pose === 'lie' ? 0.9 : 0.45 });") &&
   html.includes("obstacles.push({ kind: 'circle', x, z, r: 0.18 }); // the pole blocks walking") &&

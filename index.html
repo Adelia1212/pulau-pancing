@@ -1749,13 +1749,20 @@ const BEACHGOER_SPOTS = [
   { pose: 'sit', gender: 'm', x: -38, z: 948, rot: 0.5, skin: 0xc98d5f, hair: 0x1a1a1a, suit: 0x00cec9 },
   { pose: 'sit', gender: 'f', x: -36, z: 946, rot: -2.5, skin: 0xe8b88a, hair: 0x8a5a2a, suit: 0xff7675 },
 ];
-BEACHGOER_SPOTS.forEach(makeBeachgoer);
-// umbrellas — 3 shading sunbathers, 2 shading the chatting groups
-makeBeachUmbrella(-27, 934, 0xff4757);
-makeBeachUmbrella(25, 937, 0x2e86ff);
-makeBeachUmbrella(-33, 939, 0xffa502);
-makeBeachUmbrella(17, 933, 0xff6b81);
-makeBeachUmbrella(-15, 949, 0x7bed9f);
+// NOTE: the crowd is NOT created here. makeBeachgoer / makeBeachUmbrella push
+// into `obstacles`, which is a const defined later in this script — creating
+// them here throws a Temporal Dead Zone error that kills the whole script
+// (the character download then never starts and the loading screen sticks at
+// 0%). initBeachgoers() is called after `obstacles` exists, below.
+function initBeachgoers() {
+  BEACHGOER_SPOTS.forEach(makeBeachgoer);
+  // umbrellas — 3 shading sunbathers, 2 shading the chatting groups
+  makeBeachUmbrella(-27, 934, 0xff4757);
+  makeBeachUmbrella(25, 937, 0x2e86ff);
+  makeBeachUmbrella(-33, 939, 0xffa502);
+  makeBeachUmbrella(17, 933, 0xff6b81);
+  makeBeachUmbrella(-15, 949, 0x7bed9f);
+}
 
 /* ---- Pier (main fishing spot) — ChatGPT island (Dell 2026-12-05) ----
    The beach at the south shore slopes down to the sea, so the pier is
@@ -3013,6 +3020,8 @@ const obstacles = [
 // rides in the bed, placed directly, not by walking.)
 const carObstacle = { kind: 'circle', x: car.x, z: car.z, r: 2.5 };
 obstacles.push(carObstacle);
+// the beach crowd (defined above) — created now that `obstacles` exists
+initBeachgoers();
 function obstacleAt(x, z) { // the obstacle at this point, or null
   for (const o of obstacles) {
     if (o.kind === 'box') {
