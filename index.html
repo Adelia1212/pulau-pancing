@@ -334,7 +334,11 @@ const CFG = {
     // legendary bite chance is 10% at night (weight 10 of 100 total, no
     // bait) — Dell: "kemungkinan dapatnya hanya 10%". Golden Bait doubles
     // rare + legendary weights, so with bait it bites more often.
-    { name: 'Ikan Cahaya', icon: '✨', weightDay: 0,  weightNight: 10, coins: 500, color: 0xffe95e, size: 0.9,  rare: true, legendary: true }
+    // DAYTIME: the game is permanent daytime now (Dell 2026-12-05: no
+    // night), and pickFish() always uses weightDay — so a day weight of 0
+    // would make the legendary UNREACHABLE. Day weight 5 of 117 (~4%) keeps
+    // it rare but catchable in daylight.
+    { name: 'Ikan Cahaya', icon: '✨', weightDay: 5,  weightNight: 10, coins: 500, color: 0xffe95e, size: 0.9,  rare: true, legendary: true }
   ],
   shop: [
     { id: 'rod2',  name: 'Strong Rod',  icon: '🎣', cost: 60,  desc: 'Sturdier rod — reel green zone +8% taller.' },

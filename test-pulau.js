@@ -47,9 +47,10 @@ check('day length 2-6 min', CFG.dayLengthSec >= 120 && CFG.dayLengthSec <= 360, 
 check('reel fight has a timeout (bite window reachable)', CFG.biteMinSec < CFG.biteMaxSec && CFG.reelTimeoutSec >= 10, CFG.reelTimeoutSec + 's');
 check('green zone fits in bar', CFG.greenBase + 2 * CFG.greenPerRod < 0.9, 'max=' + (CFG.greenBase + 2 * CFG.greenPerRod));
 check('7 fish types', CFG.fish.length === 7);
-check('legendary fish exists, night-only, 500 coins', (() => {
+check('legendary fish exists, 500 coins, catchable in daytime too (game is permanent daytime — a day weight of 0 would make it unreachable)', (() => {
   const l = CFG.fish.find((f) => f.legendary);
-  return l && l.weightDay === 0 && l.weightNight > 0 && l.coins === 500;
+  const dayTotal = CFG.fish.reduce((s, f) => s + f.weightDay, 0);
+  return l && l.weightDay > 0 && l.weightNight > 0 && l.coins === 500 && l.weightDay / dayTotal < 0.06; // rare in daylight (~4%)
 })());
 check('day weights sum > 0', CFG.fish.reduce((s, f) => s + f.weightDay, 0) > 0);
 check('night weights sum > 0', CFG.fish.reduce((s, f) => s + f.weightNight, 0) > 0);
