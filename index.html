@@ -984,6 +984,15 @@ function cityFindSlot(row, col) {
   );
 }
 
+// City buildings are SOLID (Dell, 2026-12-05): the character must not walk
+// through houses or any object. Each building gets a box obstacle covering
+// its stone foundation (24*size wide, half 12*size). Stored per building id
+// so the obstacle grows when the building is upgraded.
+const cityBuildingObstacles = {};
+function cityBuildingHalfSize(level) {
+  return 12 * (1 + Math.min(level - 1, 29) * 0.025);
+}
+
 function cityCreateAllBuildings() {
   for (const definition of CITY_BUILDINGS) {
     const slot = cityFindSlot(
@@ -1016,6 +1025,11 @@ function cityCreateAllBuildings() {
 
     islandWorld.group.add(model);
     cityBuildingMeshes[definition.id] = model;
+
+    // solid: Boy (and Annisa, and the car) cannot walk through the building
+    const ob = { kind: 'box', cx: slot.x, cz: slot.z, hx: cityBuildingHalfSize(saved.level), hz: cityBuildingHalfSize(saved.level) };
+    obstacles.push(ob);
+    cityBuildingObstacles[definition.id] = ob;
   }
 }
 
@@ -1378,6 +1392,10 @@ function cityCompleteBuildingUpgrade(id) {
 
     islandWorld.group.add(newModel);
     cityBuildingMeshes[id] = newModel;
+
+    // the building grew — grow its solid obstacle with it
+    const ob = cityBuildingObstacles[id];
+    if (ob) { const hs = cityBuildingHalfSize(building.level); ob.hx = hs; ob.hz = hs; }
   }
 
   cityPersist();
@@ -1730,6 +1748,7 @@ function keepCameraOut(p) {
    the dock until the GLB loads, then the GLB scene itself. */
 let catGroup = new THREE.Group();
 let catMixer = null, catAnims = {}, catHeadBone = null, catToeBones = [];
+let catPawOffset = 0; // group origin sits this far above the paws (measured at load); add it back to her Y or she sinks into the ground (Dell, 2026-12-05)
 /* ---- Download loading screen (Dell 2026-12-05, like MLBB / PUBG / AOV):
    the two character GLBs must finish downloading BEFORE the player can
    press START, so Boy & Annisa are already in the game when play begins
@@ -1791,6 +1810,9 @@ scene.add(catGroup);
       catToeBones.forEach((t) => { t.getWorldPosition(tp); if (tp.y < toeY) toeY = tp.y; });
       loaded.position.y += (1.2 - toeY);
       loaded.updateMatrixWorld(true);
+      // The group origin sits this far above the paws — add it back wherever
+      // her Y is set, or half her body sinks into the ground (Dell).
+      catPawOffset = loaded.position.y - 1.2;
     }
     loaded.rotation.y = -0.6;
     // swap the anchor group for the real cat (same position/rotation)
@@ -2819,6 +2841,13 @@ const obstacles = [
   ...[[-3, 945], [3, 945], [-20, 935], [20, 935]].map(([x, z]) => ({ kind: 'circle', x, z, r: 0.12 + PLAYER_R })), // lantern poles
   { kind: 'circle', x: PIER.lightX, z: PIER.lightZ, r: 7 + PLAYER_R }, // lighthouse rock (far offshore, unreachable — listed for completeness)
 ];
+// The parked car is SOLID (Dell, 2026-12-05): the character must not walk
+// through it. A circle (rotation-invariant) that follows the car as it
+// drives — its position is updated in animate() next to the carGroup.
+// (While Boy drives, he is IN the car so this never blocks him; the cat
+// rides in the bed, placed directly, not by walking.)
+const carObstacle = { kind: 'circle', x: car.x, z: car.z, r: 2.5 };
+obstacles.push(carObstacle);
 function obstacleAt(x, z) { // the obstacle at this point, or null
   for (const o of obstacles) {
     if (o.kind === 'box') {
@@ -2909,7 +2938,9 @@ function carCanGo(x, z) {
   // stay on land (not the sea, not the pier), clear of solid obstacles
   if (groundHeight(x, z) <= -2.2) return false; // the sea
   if (Math.abs(x) <= 2.2 && z >= PIER.z0 - 0.5 && z <= DOCK_EDGE_Z) return false; // the pier (too narrow for a car)
-  if (obstacleAt(x, z)) return false; // trees, rocks, hut, poles
+  if (obstacleAt(x, z)) return false; // trees, rocks, hut, poles, buildings, the car itself is not in here (it moves)
+  // Don't drive up cliffs either (a car can't climb a near-vertical wall)
+  if (groundHeight(x, z) - groundHeight(car.x, car.z) > 2) return false;
   return true;
 }
 function nearCar() {
@@ -2941,9 +2972,11 @@ function disembarkCar() {
   if (S.fishState !== 'idle') { toast('Tarik dulu ikannya sebelum turun! 🎣'); return; }
   S.onCar = false;
   car.speed = 0; car.turn = 0;
-  // step off to the right of the car, on the ground
+  // step off to the right of the car, on the ground — 3.2 m out, clear
+  // of the 2.5 m car obstacle (was 2.5 m, right on the edge: Boy stepped
+  // off INSIDE the solid car and got stuck)
   const rx = Math.cos(car.heading), rz = -Math.sin(car.heading);
-  const dx = car.x + rx * 2.5, dz = car.z + rz * 2.5;
+  const dx = car.x + rx * 3.2, dz = car.z + rz * 3.2;
   S.pos.set(dx, groundY(dx, dz), dz);
   S.heading = car.heading;
   if (fisherman) { fisherman.position.copy(S.pos); fisherman.rotation.y = car.heading; playAnim('idle'); }
@@ -3053,7 +3086,13 @@ function updateMovement(dt) {
     const speed = (S.running ? CFG.runSpeed : CFG.walkSpeed) * dt;
     const ox = S.pos.x, oz = S.pos.z;
     const nx = S.pos.x + mx * speed, nz = S.pos.z + mz * speed;
-    const canGo = (x, z) => isOnIsland(x, z) && !blockedAt(x, z);
+    const canGo = (x, z) => {
+      if (!isOnIsland(x, z) || blockedAt(x, z)) return false;
+      // Don't climb cliffs: a step up of more than 1.5 m is a wall, not a
+      // slope — the character must go around, not through it (Dell).
+      if (groundY(x, z) - S.pos.y > 1.5) return false;
+      return true;
+    };
     if (canGo(nx, nz)) { S.pos.x = nx; S.pos.z = nz; }
     else {
       // SLIDE along the obstacle instead of stopping dead ("kaku" — Dell,
@@ -3846,6 +3885,8 @@ function animate() {
       carGroup.rotation.y = car.heading + Math.PI / 2;
       carGroup.rotation.z = -(S.onCar ? car.turn * 0.03 : 0); // lean into turns
     }
+    // the car's solid obstacle follows it (so nobody walks through the truck)
+    carObstacle.x = car.x; carObstacle.z = car.z;
     // dragonflies flutter near the water; mist drifts low over the sea
     dragonflies.forEach((d) => {
       const u = d.userData;
@@ -3865,7 +3906,7 @@ function animate() {
         // fish box, net and nav lights)
         const fx = Math.sin(boat.heading), fz = Math.cos(boat.heading);
         const rx = Math.cos(boat.heading), rz = -Math.sin(boat.heading);
-        catGroup.position.set(boat.x + fx * 2.2 + rx * 0.55, boatDeckY(), boat.z + fz * 2.2 + rz * 0.55);
+        catGroup.position.set(boat.x + fx * 2.2 + rx * 0.55, boatDeckY() + catPawOffset, boat.z + fz * 2.2 + rz * 0.55);
         catGroup.rotation.y = boat.heading;
         playCatAnim('idle');
       } else if (S.onCar) {
@@ -3873,7 +3914,7 @@ function animate() {
         // centre, 0.55 m to his right)
         const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
         const rx = Math.cos(car.heading), rz = -Math.sin(car.heading);
-        catGroup.position.set(car.x - fx * 1.15 + rx * 0.55, carBedY(), car.z - fz * 1.15 + rz * 0.55);
+        catGroup.position.set(car.x - fx * 1.15 + rx * 0.55, carBedY() + catPawOffset, car.z - fz * 1.15 + rz * 0.55);
         catGroup.rotation.y = car.heading;
         playCatAnim('idle');
       } else {
@@ -3911,8 +3952,9 @@ function animate() {
         playCatAnim('idle');
         catGroup.rotation.y += Math.sin(elapsed * 0.25) * 0.0015;
       }
-      // Annisa walks on the same ground as Boy (terrain or pier deck)
-      catGroup.position.y = groundY(catGroup.position.x, catGroup.position.z);
+      // Annisa walks on the same ground as Boy (terrain or pier deck) —
+      // plus the paw offset, or half her body sinks into the ground
+      catGroup.position.y = groundY(catGroup.position.x, catGroup.position.z) + catPawOffset;
       } // end else (not on the boat)
     }
     // swimming fish

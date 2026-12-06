@@ -285,6 +285,45 @@ check('car: faces the right way (Meshy cab at local -X, so rotation is heading +
   html.includes("truck's front (cab, tall) is at local -X"));
 check('car: wheels touch the ground (group sits half a scaled height above the terrain)',
   html.includes('groundHeight(car.x, car.z) + 0.5 * CAR_SCALE'));
+// ---- solid everything (2026-12-05, Dell: "semua benda apapun jangan sampe karakter nembus") ----
+// The character must not walk through houses, the car, or any object; the
+// cat must not sink into the ground; the ground itself must not be climbed
+// through a cliff face. Four fixes, all in this block.
+// (1) Annisa sinks half her body into the ground: her GLB origin sits above
+// her paws, so setting her Y to groundY buried the paws. The origin-to-paws
+// offset is measured once at load (after the paws are planted at 1.2) and
+// added back wherever her Y is set (walking, boat deck, truck bed).
+check('cat: paw offset measured at load (origin sits above the paws)',
+  html.includes('let catPawOffset = 0;') && html.includes('catPawOffset = loaded.position.y - 1.2;'));
+check('cat: paw offset added to her Y everywhere (walking, boat, car)',
+  html.includes('catGroup.position.y = groundY(catGroup.position.x, catGroup.position.z) + catPawOffset;') &&
+  html.includes('boatDeckY() + catPawOffset') && html.includes('carBedY() + catPawOffset'));
+// (2) City buildings were never in the obstacles list, so Boy walked straight
+// through houses. Each building now gets a box obstacle over its stone
+// foundation (half 12*size), stored per id so it grows on upgrade.
+check('city buildings are solid (box obstacle over the foundation, grows on upgrade)',
+  html.includes('const cityBuildingObstacles = {};') && html.includes('function cityBuildingHalfSize(level)') &&
+  html.includes("12 * (1 + Math.min(level - 1, 29) * 0.025)") &&
+  html.includes("const ob = { kind: 'box', cx: slot.x, cz: slot.z, hx: cityBuildingHalfSize(saved.level), hz: cityBuildingHalfSize(saved.level) };") &&
+  html.includes('cityBuildingObstacles[definition.id] = ob;') &&
+  html.includes('const ob = cityBuildingObstacles[id];') &&
+  html.includes('ob.hx = hs; ob.hz = hs;'));
+// (3) The parked car was walk-through too (Dell's screenshot: Boy walks
+// straight through the pickup). A circle obstacle follows the car as it
+// drives; disembark lands 3.2 m out, clear of the 2.5 m obstacle.
+check('car is solid (circle obstacle follows the car, disembark lands outside it)',
+  html.includes("const carObstacle = { kind: 'circle', x: car.x, z: car.z, r: 2.5 };") &&
+  html.includes('obstacles.push(carObstacle);') &&
+  html.includes('carObstacle.x = car.x; carObstacle.z = car.z;') &&
+  html.includes('const dx = car.x + rx * 3.2, dz = car.z + rz * 3.2;'));
+// (4) The ground itself: the island has near-vertical walls at zone borders
+// (up to ~19 m) and the old code snapped the character's Y up any height,
+// so he walked THROUGH a cliff face. A step up over 1.5 m (2 m for the car)
+// is a wall, not a slope — go around, not through it.
+check('no climbing cliffs (step up over 1.5 m is a wall, go around)',
+  html.includes('if (groundY(x, z) - S.pos.y > 1.5) return false;'));
+check('car cannot drive up cliffs either (step up over 2 m is a wall)',
+  html.includes('if (groundHeight(x, z) - groundHeight(car.x, car.z) > 2) return false;'));
 check('fishing gloves on hand bones (mitten-hand fix)', html.includes('gloveMat') && html.includes('mitten') && html.includes('mixamorigLeftHandMiddle4'));
 check('3D rod gripped in both hands while fishing', html.includes('rodGroup') && html.includes('rodLine') && html.includes("S.fishState === 'casting'"));
 check('autotest covers idle pose / ring zone / rod / cat / clock / camera',
