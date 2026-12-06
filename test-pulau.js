@@ -134,6 +134,32 @@ check('description does not say "the island is yours"', !html.includes('the isla
 // ---- live-site bug fixes (2026-12-05, real-Chrome play-test) ----
 check('procedural idle pose (arms down, measured Eulers)', html.includes('IDLE_POSE') && html.includes('1.087') && html.includes('1.3709') && html.includes('poseBlend'));
 check('idle pose applied after mixer.update', html.includes('poseBlend') && html.includes('mixer.update(dt)'));
+// ---- reeling stance (2026-12-05, Dell: stand upright + crank the reel) ----
+// The cast clip (2.97 s, LoopOnce + clampWhenFinished) froze Boy bent in
+// its follow-through for the whole wait/reel. Now the clip fades out when
+// the bobber lands and a solved procedural stance takes over: standing
+// upright, rod held, right hand cranking in a circle at the reel.
+check('reeling stance pose (solved from the real GLB skeleton)',
+  html.includes('REEL_POSE') && html.includes('2.144') && html.includes('1.454') &&
+  html.includes('0.437') && html.includes('0.748') && html.includes('reelBlend'));
+check('cast clip fades out once the bobber lands (no bent follow-through)',
+  html.includes("currentAnim === anims['Fishing_Cast']") && html.includes("(S.fishState === 'waiting' || S.fishState === 'bite')") &&
+  html.includes("playAnim('idle')"));
+check('reel stance blends in while waiting/biting, out otherwise',
+  html.includes("const reelTarget = (S.fishState === 'waiting' || S.fishState === 'bite') ? 1 : 0") &&
+  html.includes('reelBlend += (reelTarget - reelBlend)'));
+check('spine upright during fishing: set from bind base (+ tiny tug while biting, never +=)',
+  html.includes("const tug = S.fishState === 'bite' ? Math.sin(reelPhase) * 0.03 : 0") &&
+  html.includes('fishBones.spine.rotation.x = fishBones.spine.userData.baseX + tug') &&
+  !html.includes('fishBones.spine.rotation.x +='));
+check('reel crank: right forearm circles (x+z sin/cos), fast while holding SPACE, slow otherwise',
+  html.includes('reelPhase += dt * (S.reelHeld ? 2.5 : 0.7)') &&
+  html.includes('fishBones.RForeArm.rotation.x += crankA * Math.sin(reelPhase)') &&
+  html.includes('fishBones.RForeArm.rotation.z += crankA * Math.cos(reelPhase)'));
+check('rod aimed from the left hand during the bite (right hand cranks the reel)',
+  html.includes("const biteAim = S.fishState === 'bite'") && html.includes('if (biteAim) _rodV2.copy(_rodV1)'));
+check('autotest covers the reeling stance (upright spine + moving crank hand)',
+  html.includes('reeling stance: upright spine while biting') && html.includes('crank hand moves in a circle while biting'));
 check('camera NEVER auto-zooms: no raycast pull-in anywhere',
   !html.includes('camRaycaster') && !html.includes('cameraObstacles') && !html.includes('intersectObjects(cameraObstacles') &&
   !html.includes('pushOutOfColliders') && !html.includes('hits[0].distance - 0.5') && !html.includes('Math.max(1.6,'));

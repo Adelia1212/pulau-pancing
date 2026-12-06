@@ -1184,6 +1184,22 @@ const IDLE_POSE = {
   LForeArm: [1.3709, 0.1882, 0.1803],
   RForeArm: [1.3483, -0.2072, -0.1836]
 };
+// Reeling stance (Dell, 2026-12-05): while waiting for a bite and while
+// reeling, Boy stands UPRIGHT holding the rod — the cast clip (2.97 s,
+// LoopOnce + clampWhenFinished) used to freeze him bent in its
+// follow-through for the whole wait/reel. These angles were SOLVED from
+// the real GLB skeleton (Node + three.js, coordinate descent): hands meet
+// in front of the chest (L 0.09,1.19,0.42 / R -0.07,1.12,0.33), rod dir
+// (0.10,0.64,0.76) up-forward, tip 1.7 m ahead, elbows bent 22/50 deg.
+// Applied after mixer.update() like the idle pose, blended by reelBlend.
+const REEL_POSE = {
+  LArm: [2.144, -0.388, 1.087],
+  RArm: [1.454, 0.374, -0.650],
+  LForeArm: [0.437, -0.469, 0.156],
+  RForeArm: [0.748, -0.157, -0.384]
+};
+let reelBlend = 0;
+let reelPhase = 0;
 let fishBones = {};
 let poseBlend = 0;
 const loader = new GLTFLoader();
@@ -2137,6 +2153,40 @@ function animate() {
       // breath is a true +-0.02 rad (~1 deg) wobble and nothing accumulates.
       if (fishBones.spine) fishBones.spine.rotation.x = fishBones.spine.userData.baseX + Math.sin(elapsed * 1.8) * 0.02 * poseBlend;
     }
+    // reeling stance (Dell, 2026-12-05): upright, rod held, right hand
+    // cranks the reel as if pulling the fish in. The cast clip is 2.97 s
+    // and clamps at its bent follow-through, so once the bobber has
+    // landed the clip is faded out (bones return to bind) and this pose
+    // takes over — he stands, he does not stay bent. The crank is a
+    // circle on the right forearm (x+z wobble, measured on the real rig:
+    // 0.32 rad -> ~8 cm hand circle at the reel), fast while the player
+    // holds SPACE (reeling in), slow while the line runs out.
+    const reelTarget = (S.fishState === 'waiting' || S.fishState === 'bite') ? 1 : 0;
+    reelBlend += (reelTarget - reelBlend) * Math.min(1, dt * 5);
+    if (currentAnim === anims['Fishing_Cast'] && (S.fishState === 'waiting' || S.fishState === 'bite')) playAnim('idle');
+    if (reelBlend > 0.002 && fisherman) {
+      for (const key of Object.keys(REEL_POSE)) {
+        const b = fishBones[key], e = REEL_POSE[key];
+        if (!b) continue;
+        b.rotation.x += (e[0] - b.rotation.x) * reelBlend;
+        b.rotation.y += (e[1] - b.rotation.y) * reelBlend;
+        b.rotation.z += (e[2] - b.rotation.z) * reelBlend;
+      }
+      // spine: upright (bind base, never the cast clip's bent
+      // follow-through) + a tiny pull tug synced to the crank while biting
+      if (fishBones.spine) {
+        const tug = S.fishState === 'bite' ? Math.sin(reelPhase) * 0.03 : 0;
+        fishBones.spine.rotation.x = fishBones.spine.userData.baseX + tug;
+      }
+      if (S.fishState === 'bite') {
+        reelPhase += dt * (S.reelHeld ? 2.5 : 0.7) * Math.PI * 2;
+        const crankA = 0.32 * reelBlend;
+        if (fishBones.RForeArm) {
+          fishBones.RForeArm.rotation.x += crankA * Math.sin(reelPhase);
+          fishBones.RForeArm.rotation.z += crankA * Math.cos(reelPhase);
+        }
+      }
+    }
     if (catMixer) catMixer.update(dt);
     updateSpeech();
     // head + neck pinned at their BIND base in every state (bind = face
@@ -2334,11 +2384,17 @@ function animate() {
     // fishing rod: gripped in both hands while casting / waiting / biting.
     // Aimed along the forearms (hands midpoint minus elbows midpoint) so
     // it swings with the cast instead of pointing a fixed direction.
+    // During the bite the RIGHT hand leaves the rod to crank the reel, so
+    // the rod is aimed from the LEFT hand only (it stays steady); the
+    // crank hand circles the reel instead of dragging the rod around.
     const fishing = (S.fishState === 'casting' || S.fishState === 'waiting' || S.fishState === 'bite');
     if (fishing && fisherman && fishBones.LHand && fishBones.RHand && fishBones.LForeArm && fishBones.RForeArm) {
-      fishBones.LHand.getWorldPosition(_rodV1); fishBones.RHand.getWorldPosition(_rodV2);
+      const biteAim = S.fishState === 'bite';
+      fishBones.LHand.getWorldPosition(_rodV1);
+      if (biteAim) _rodV2.copy(_rodV1); else fishBones.RHand.getWorldPosition(_rodV2);
       const handMid = _rodV3.copy(_rodV1).add(_rodV2).multiplyScalar(0.5);
-      fishBones.LForeArm.getWorldPosition(_rodV1); fishBones.RForeArm.getWorldPosition(_rodV2);
+      fishBones.LForeArm.getWorldPosition(_rodV1);
+      if (biteAim) _rodV2.copy(_rodV1); else fishBones.RForeArm.getWorldPosition(_rodV2);
       const elbowMid = _rodV4.copy(_rodV1).add(_rodV2).multiplyScalar(0.5);
       const dir = handMid.clone().sub(elbowMid);
       dir.y += 0.25; dir.normalize();
@@ -2393,6 +2449,19 @@ animate();
    ================================================================ */
 window.__PULAU__ = { S, CFG, say, setCamDist, get fisherman() { return fisherman; }, get headBone() { return headBone; }, get neckBone() { return neckBone; }, get glbLoaded() { return glbLoaded; }, get glbError() { return glbError; }, get anims() { return Object.keys(anims); }, get catGroup() { return catGroup; }, get catHeadBone() { return catHeadBone; }, get catLoaded() { return catLoaded; }, get catError() { return catError; }, get catAnims() { return Object.keys(catAnims); }, get catMode() { return catMode; }, get camera() { return camera; }, get camTarget() { return camTarget; },
   get poseBlend() { return poseBlend; }, get rodVisible() { return rodGroup.visible; },
+  get reelBlend() { return reelBlend; },
+  // right-hand world position (reeling-crank check: it must move in a circle while biting)
+  reelHandPos() {
+    if (!fisherman || !fishBones.RHand) return null;
+    const v = new THREE.Vector3();
+    fishBones.RHand.getWorldPosition(v);
+    return [v.x, v.y, v.z];
+  },
+  // spine rotation vs its bind base (upright check: must be ~base while waiting/biting)
+  spineState() {
+    if (!fishBones.spine) return null;
+    return { x: fishBones.spine.rotation.x, base: fishBones.spine.userData.baseX };
+  },
   // left upper-arm world direction (shoulder -> elbow): y < -0.7 means the
   // arm hangs down (idle pose working); y ~ 0 means T-pose
   armDir() {
@@ -2535,6 +2604,23 @@ async function autotest() {
     ok('bite state', S.fishState === 'bite', S.fishState);
     ok('reel UI shows (Stardew vertical bar)', !$('reel-wrap').classList.contains('hidden'), '');
     ok('reel shows the biting fish icon', $('reel-fish').textContent.length > 0, $('reel-fish').textContent);
+    // reeling stance (Dell 2026-12-05): upright spine + crank hand circles
+    // while biting. Poll (headless swiftshader is ~0.5-2 fps, so a fixed
+    // sleep can contain zero frames): the spine is set from bind every
+    // frame the reel pose runs, so it is upright after 1 frame; the crank
+    // hand must have moved >2 cm within a few frames.
+    let spineOk = false, handMoved = false;
+    const hp0 = window.__PULAU__.reelHandPos();
+    for (let i = 0; i < 20 && (!spineOk || !handMoved); i++) {
+      await sleep(500);
+      const ss = window.__PULAU__.spineState();
+      if (ss && Math.abs(ss.x - ss.base) < 0.06) spineOk = true;
+      const hp1 = window.__PULAU__.reelHandPos();
+      if (hp0 && hp1 && Math.hypot(hp1[0] - hp0[0], hp1[1] - hp0[1], hp1[2] - hp0[2]) > 0.02) handMoved = true;
+    }
+    ok('reeling stance: upright spine while biting', spineOk, 'spine=' + JSON.stringify(window.__PULAU__.spineState()));
+    ok('crank hand moves in a circle while biting', handMoved, '');
+    ok('reel stance blended in while biting', window.__PULAU__.reelBlend > 0.3, 'reelBlend=' + window.__PULAU__.reelBlend.toFixed(2));
     // hold to reel: freeze the fish in the zone, hold Space, progress must
     // fill through the REAL hold path and the catch must land. (Progress
     // starts 0.95 here — headless swiftshader renders ~0.5 fps with dt
