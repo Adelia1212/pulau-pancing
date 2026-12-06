@@ -727,820 +727,268 @@ function waveHeight(x, z) {
    passed in so its ocean/shallow water sit at the live game's -2.2 m. */
 const islandWorld = createBoyAnnisaIsland(scene, { config: { waterLevel: -2.2 } });
 
-// Tempat menempel: di index.html, cari baris:
-//   const islandWorld = createBoyAnnisaIsland(scene, { config: { waterLevel: -2.2 } });
-// Tempel BLOCK 1 tepat setelah baris tersebut. Jangan hapus kode yang sudah ada.
-
 // ============================================================
-// CITY SYSTEM - BLOCK 1: DATA & CONFIGURATION
+// BOY'S CITY — build from raw plots (Dell, 2026-12-05)
+// The ChatGPT city (pre-built, dead, character could not enter) is
+// GONE. These are EMPTY plots on the same city plain — the island's
+// build slots. Boy walks to a plot, builds a building (pays coins),
+// and upgrades it. Up to Lv2 for now; the important thing is the
+// build + upgrade menu works first. The land is unchanged.
 // ============================================================
-
-const CITY_CONFIG = {
-  maxLevel: 30,
-  baseBuildingCost: 100,
-  baseCityCost: 150,
-  firstUpgradeSeconds: 6 * 60 * 60,
-  storageKey: 'boyAnnisaCitySave_v1'
-};
-
-const CITY_BUILDINGS = [
-  { id: 'townhall', name: 'City Hall', type: 'townhall', row: 4, col: 4 },
-  { id: 'house', name: 'House', type: 'house', row: 4, col: 5 },
-  { id: 'farm', name: 'Farm', type: 'farm', row: 5, col: 4 },
-  { id: 'storage', name: 'Storage', type: 'storage', row: 5, col: 5 },
-  { id: 'workshop', name: 'Workshop', type: 'workshop', row: 4, col: 3 },
-  { id: 'lumbermill', name: 'Lumber Mill', type: 'lumbermill', row: 3, col: 4 },
-  { id: 'quarry', name: 'Quarry', type: 'quarry', row: 3, col: 5 }
+const BOY_CITY_MAX_LEVEL = 2;
+const BOY_CITY_BUILD_COST = 100;
+const BOY_CITY_UPGRADE_COST = 200; // Lv1 -> Lv2
+const BOY_CITY_SAVE_KEY = 'boyCitySave_v1';
+// The 7 plots, on the same slots the old city used (this location IS
+// Boy's city construction site — the land is unchanged).
+const BOY_CITY_PLOTS = [
+  { slot: 'building_4_4', type: 'townhall', name: 'Balai Kota' },
+  { slot: 'building_4_5', type: 'house', name: 'Rumah' },
+  { slot: 'building_5_4', type: 'farm', name: 'Ladang' },
+  { slot: 'building_5_5', type: 'storage', name: 'Gudang' },
+  { slot: 'building_4_3', type: 'workshop', name: 'Bengkel' },
+  { slot: 'building_3_4', type: 'lumbermill', name: 'Penggergajian' },
+  { slot: 'building_3_5', type: 'quarry', name: 'Tambang Batu' },
 ];
-
-function cityUpgradeCost(level, isCity = false) {
-  const base = isCity
-    ? CITY_CONFIG.baseCityCost
-    : CITY_CONFIG.baseBuildingCost;
-
-  return base * Math.pow(2, level - 1);
-}
-
-function cityUpgradeDuration(level) {
-  return CITY_CONFIG.firstUpgradeSeconds *
-    Math.pow(2, level - 1);
-}
-
-function cityFormatTime(seconds) {
-  seconds = Math.max(0, Math.ceil(seconds));
-
-  const days = Math.floor(seconds / 86400);
-  const hours = Math.floor((seconds % 86400) / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const secs = seconds % 60;
-
-  if (days > 0) {
-    return `${days}h ${hours}j ${minutes}m`;
-  }
-
-  return `${hours}j ${minutes}m ${secs}d`;
-}
-
-function cityDefaultSave() {
-  const buildings = {};
-
-  for (const building of CITY_BUILDINGS) {
-    buildings[building.id] = {
-      level: 1,
-      finishAt: 0
-    };
-  }
-
-  return {
-    city: {
-      level: 1,
-      finishAt: 0
-    },
-    buildings
-  };
-}
-
-function cityLoadSave() {
-  const fallback = cityDefaultSave();
-
+// Save: { levels: { townhall: 0..2, ... } } — 0 = empty plot. Coins are
+// session-only (no login), so only the building levels persist.
+function boyCityLoadSave() {
+  const def = { levels: {} };
+  for (const p of BOY_CITY_PLOTS) def.levels[p.type] = 0;
   try {
-    const raw = localStorage.getItem(CITY_CONFIG.storageKey);
-    if (!raw) return fallback;
-
-    const saved = JSON.parse(raw);
-
-    if (!saved || typeof saved !== 'object') {
-      return fallback;
+    const raw = localStorage.getItem(BOY_CITY_SAVE_KEY);
+    if (!raw) return def;
+    const s = JSON.parse(raw);
+    for (const p of BOY_CITY_PLOTS) {
+      const lv = s.levels && s.levels[p.type];
+      def.levels[p.type] = (typeof lv === 'number') ? Math.max(0, Math.min(BOY_CITY_MAX_LEVEL, Math.floor(lv))) : 0;
     }
-
-    if (!saved.city) saved.city = fallback.city;
-    if (!saved.buildings) saved.buildings = {};
-
-    for (const building of CITY_BUILDINGS) {
-      const old = saved.buildings[building.id];
-
-      saved.buildings[building.id] = {
-        level: Math.max(1, Math.min(
-          CITY_CONFIG.maxLevel,
-          Number(old?.level) || 1
-        )),
-        finishAt: Math.max(0, Number(old?.finishAt) || 0)
-      };
-    }
-
-    saved.city = {
-      level: Math.max(1, Math.min(
-        CITY_CONFIG.maxLevel,
-        Number(saved.city.level) || 1
-      )),
-      finishAt: Math.max(0, Number(saved.city.finishAt) || 0)
-    };
-
-    return saved;
-  } catch (error) {
-    console.warn('City save gagal dibaca:', error);
-    return fallback;
-  }
+    return def;
+  } catch (e) { return def; }
 }
-
-let citySave = cityLoadSave();
-
-function cityPersist() {
-  try {
-    localStorage.setItem(
-      CITY_CONFIG.storageKey,
-      JSON.stringify(citySave)
-    );
-  } catch (error) {
-    console.warn('City save gagal disimpan:', error);
-  }
+function boyCityPersist() {
+  try { localStorage.setItem(BOY_CITY_SAVE_KEY, JSON.stringify(boyCitySave)); } catch (e) {}
 }
-
-// ============================================================
-// END BLOCK 1
-// ============================================================
-
-// ============================================================
-// CITY SYSTEM - BLOCK 2: BUILDING MODELS
-// ============================================================
-
-const cityBuildingMeshes = {};
-
-const cityMaterials = {
-  grass: new THREE.MeshStandardMaterial({ color: 0x568b3c }),
-  wall: new THREE.MeshStandardMaterial({ color: 0xe8d5ad }),
-  roof: new THREE.MeshStandardMaterial({ color: 0x9d4937 }),
-  wood: new THREE.MeshStandardMaterial({ color: 0x80552f }),
-  stone: new THREE.MeshStandardMaterial({ color: 0x858585 }),
-  metal: new THREE.MeshStandardMaterial({ color: 0x71818b }),
-  crop: new THREE.MeshStandardMaterial({ color: 0x79ad45 }),
-  glass: new THREE.MeshStandardMaterial({
-    color: 0x8bd3e8,
-    roughness: 0.25
-  })
-};
-
-function cityAddBox(group, material, x, y, z, sx, sy, sz) {
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(sx, sy, sz),
-    material
-  );
-
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  group.add(mesh);
-
-  return mesh;
+let boyCitySave = boyCityLoadSave();
+const boyCityMat = (c, r = 0.85) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
+function boyCityBox(w, h, d, mat, x, y, z, parent) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
 }
-
-function cityCreateBuildingModel(type, level) {
-  const group = new THREE.Group();
-
-  const size = 1 + Math.min(level - 1, 29) * 0.025;
-
-  // Pondasi
-  cityAddBox(
-    group,
-    cityMaterials.stone,
-    0, 0.35, 0,
-    24 * size, 0.7, 24 * size
-  );
-
-  if (type === 'farm') {
-    cityAddBox(
-      group, cityMaterials.grass,
-      0, 0.8, 0,
-      21 * size, 0.3, 21 * size
-    );
-
-    for (let i = -2; i <= 2; i++) {
-      for (let j = -2; j <= 2; j++) {
-        const crop = cityAddBox(
-          group,
-          cityMaterials.crop,
-          i * 4, 1.5, j * 4,
-          1.1, 1.8 + level * 0.04, 1.1
-        );
-
-        crop.rotation.z = 0.12;
+// Building models (new, simple — not ChatGPT's). Lv1 = a basic building,
+// Lv2 = bigger + an extra detail. Footprint: Lv1 ~12 m, Lv2 ~18 m.
+function boyCityBuildingModel(type, level) {
+  const g = new THREE.Group();
+  const big = level >= 2; // Lv2: 1.5x footprint + extra detail
+  const s = big ? 1.5 : 1;
+  const wood = boyCityMat(0x8a5a2a), woodDark = boyCityMat(0x6b4226);
+  const stone = boyCityMat(0x9a9a9a), stoneDark = boyCityMat(0x7a7a7a);
+  const roofM = boyCityMat(0xb03a2e, 0.7), roofM2 = boyCityMat(0x2e6b3a, 0.7);
+  const cropM = boyCityMat(0x4caf50), soilM = boyCityMat(0x6b4226);
+  if (type === 'townhall') {
+    boyCityBox(12 * s, 1, 12 * s, stoneDark, 0, 0.5, 0, g);
+    boyCityBox(9 * s, 4 * s, 9 * s, stone, 0, 3 * s, 0, g);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(7.5 * s, 3.5 * s, 4), roofM);
+    roof.position.y = 6.5 * s; roof.rotation.y = Math.PI / 4; roof.castShadow = true; g.add(roof);
+    boyCityBox(2 * s, 6 * s, 2 * s, stone, 0, 9 * s, 0, g); // tower
+    const flag = new THREE.Mesh(new THREE.ConeGeometry(1 * s, 2 * s, 4), boyCityMat(0xf1c40f, 0.6));
+    flag.position.y = 13 * s; flag.castShadow = true; g.add(flag);
+    if (big) { boyCityBox(1.2 * s, 2 * s, 0.3, woodDark, 0, 1.5 * s, 4.6 * s, g); } // door
+  } else if (type === 'house') {
+    boyCityBox(8 * s, 3 * s, 8 * s, boyCityMat(0xe8dcc8), 0, 1.5 * s, 0, g);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(6.5 * s, 2.5 * s, 4), roofM2);
+    roof.position.y = 4.2 * s; roof.rotation.y = Math.PI / 4; roof.castShadow = true; g.add(roof);
+    boyCityBox(1.2 * s, 2 * s, 0.3, woodDark, 0, 1 * s, 4.1 * s, g); // door
+    boyCityBox(1 * s, 1 * s, 0.2, boyCityMat(0x87ceeb, 0.3), -2 * s, 1.8 * s, 4.1 * s, g); // window
+    if (big) { boyCityBox(0.8 * s, 2 * s, 0.8 * s, stoneDark, 2.5 * s, 5 * s, -1 * s, g); } // chimney
+  } else if (type === 'farm') {
+    boyCityBox(12 * s, 0.3, 12 * s, soilM, 0, 0.15, 0, g); // field
+    const rows = big ? 5 : 3;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < 5; c++) {
+        const crop = new THREE.Mesh(new THREE.ConeGeometry(0.4 * s, 1 * s, 6), cropM);
+        crop.position.set((c - 2) * 2 * s, 0.8, (r - (rows - 1) / 2) * 2.2 * s);
+        crop.castShadow = true; g.add(crop);
       }
     }
-  } else if (type === 'quarry') {
-    for (let i = 0; i < 7; i++) {
-      const rock = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(2.5 + (i % 3)),
-        cityMaterials.stone
-      );
-
-      rock.position.set(
-        (i % 3 - 1) * 6,
-        2.5,
-        (Math.floor(i / 3) - 1) * 6
-      );
-
-      rock.castShadow = true;
-      group.add(rock);
+    if (big) { boyCityBox(3 * s, 2.5 * s, 3 * s, wood, 4.5 * s, 1.25 * s, -4.5 * s, g); } // shed
+  } else if (type === 'storage') {
+    boyCityBox(12 * s, 6 * s, 8 * s, wood, 0, 3 * s, 0, g); // warehouse
+    const roof = new THREE.Mesh(new THREE.CylinderGeometry(4.2 * s, 4.2 * s, 12.5 * s, 12, 1, false, 0, Math.PI), roofM);
+    roof.rotation.z = Math.PI / 2; roof.rotation.y = Math.PI / 2; roof.position.y = 6 * s; roof.castShadow = true; g.add(roof);
+    boyCityBox(3 * s, 4 * s, 0.3, woodDark, 0, 2 * s, 4.1 * s, g); // big door
+    if (big) { boyCityBox(5 * s, 3 * s, 5 * s, woodDark, 5 * s, 1.5 * s, 3 * s, g); } // extra crate
+  } else if (type === 'workshop') {
+    boyCityBox(10 * s, 4 * s, 8 * s, stone, 0, 2 * s, 0, g);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(7 * s, 2.5 * s, 4), roofM);
+    roof.position.y = 5.2 * s; roof.rotation.y = Math.PI / 4; roof.castShadow = true; g.add(roof);
+    boyCityBox(0.8 * s, 2.5 * s, 0.8 * s, stoneDark, 3 * s, 5.5 * s, -2 * s, g); // chimney
+    boyCityBox(2 * s, 1 * s, 1 * s, woodDark, -3.5 * s, 0.5, 3 * s, g); // workbench
+    if (big) { boyCityBox(1 * s, 0.8 * s, 1 * s, stoneDark, -2 * s, 0.4, 4 * s, g); } // anvil
+  } else if (type === 'lumbermill') {
+    boyCityBox(10 * s, 4 * s, 8 * s, wood, 0, 2 * s, 0, g);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(7 * s, 2.5 * s, 4), roofM2);
+    roof.position.y = 5.2 * s; roof.rotation.y = Math.PI / 4; roof.castShadow = true; g.add(roof);
+    const logs = big ? 5 : 3;
+    for (let i = 0; i < logs; i++) {
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.5 * s, 0.5 * s, 4 * s, 8), woodDark);
+      log.rotation.z = Math.PI / 2; log.position.set(0, 0.5 * s + Math.floor(i / 3) * 1.1 * s, 5.5 * s + (i % 3) * 1.2 * s);
+      log.castShadow = true; g.add(log);
     }
+  } else { // quarry
+    const rocks = big ? 5 : 3;
+    for (let i = 0; i < rocks; i++) {
+      const r = 1.2 * s + (i % 2) * 0.8 * s;
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), stoneDark);
+      rock.position.set((i - (rocks - 1) / 2) * 2.5 * s, r * 0.7, (i % 2 ? -1 : 1) * 1.5 * s);
+      rock.castShadow = true; g.add(rock);
+    }
+    boyCityBox(0.4, 3 * s, 0.4, woodDark, -4 * s, 1.5 * s, -3 * s, g); // frame post
+    boyCityBox(0.4, 3 * s, 0.4, woodDark, -4 * s, 1.5 * s, 3 * s, g);
+    boyCityBox(0.4, 0.4, 6.5 * s, wood, -4 * s, 3 * s, 0, g);
+  }
+  return g;
+}
+// Empty plot visual: a flat foundation pad + 4 corner posts + a sign with
+// the building name. The plot is NOT an obstacle — Boy walks onto it.
+function boyCityPlotVisual(plot, slot) {
+  const g = new THREE.Group();
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(24, 0.4, 24), boyCityMat(0xb8a88a, 0.95));
+  pad.position.y = 0.2; pad.receiveShadow = true; g.add(pad);
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(24.6, 0.5, 24.6), boyCityMat(0x8a7a5a, 0.95));
+  edge.position.y = 0.1; g.add(edge);
+  for (const [px, pz] of [[-11, -11], [11, -11], [-11, 11], [11, 11]]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 2.2, 6), boyCityMat(0x6b4226));
+    post.position.set(px, 1.1, pz); post.castShadow = true; g.add(post);
+  }
+  // sign post + board (the building name is shown in the panel, not in 3D)
+  const signPost = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 2.5, 6), boyCityMat(0x6b4226));
+  signPost.position.set(0, 1.25, -11); signPost.castShadow = true; g.add(signPost);
+  boyCityBox(4, 1.6, 0.3, boyCityMat(0xd4a373), 0, 2.6, -11, g);
+  g.position.set(slot.x, slot.y, slot.z);
+  return g;
+}
+// Per-plot state: { plot, slot, level, group (model or plot visual), obstacle }
+const boyCityPlots = [];
+function boyCityHalfSize(level) { return level <= 0 ? 0 : (level >= 2 ? 10 : 7); }
+// (Re)build one plot: empty plot visual at Lv0, building model at Lv1/Lv2.
+// The solid obstacle follows the building (empty plots are walkable).
+function boyCityRebuildPlot(entry) {
+  if (entry.group) { scene.remove(entry.group); entry.group = null; }
+  if (entry.obstacle) {
+    const i = obstacles.indexOf(entry.obstacle); if (i >= 0) obstacles.splice(i, 1);
+    entry.obstacle = null;
+  }
+  const lv = entry.level;
+  if (lv <= 0) {
+    entry.group = boyCityPlotVisual(entry.plot, entry.slot);
   } else {
-    const height = 8 + Math.min(level, 20) * 0.45;
-
-    const wallMaterial =
-      type === 'workshop' ? cityMaterials.wood :
-      type === 'lumbermill' ? cityMaterials.wood :
-      cityMaterials.wall;
-
-    cityAddBox(
-      group,
-      wallMaterial,
-      0, height / 2 + 0.7, 0,
-      15 * size, height, 15 * size
-    );
-
-    // Atap
-    const roof = new THREE.Mesh(
-      new THREE.ConeGeometry(12 * size, 8 * size, 4),
-      cityMaterials.roof
-    );
-
-    roof.position.set(0, height + 5, 0);
-    roof.rotation.y = Math.PI / 4;
-    roof.castShadow = true;
-    group.add(roof);
-
-    // Pintu
-    cityAddBox(
-      group,
-      cityMaterials.wood,
-      0, 3, 7.65 * size,
-      3, 5, 0.4
-    );
-
-    // Jendela
-    for (const x of [-4.5, 4.5]) {
-      cityAddBox(
-        group,
-        cityMaterials.glass,
-        x, height * 0.65, 7.7 * size,
-        2.5, 2.5, 0.3
-      );
-    }
-
-    if (type === 'townhall') {
-      cityAddBox(
-        group,
-        cityMaterials.metal,
-        0, height + 10, 0,
-        2, 5, 2
-      );
-    }
-
-    if (type === 'lumbermill') {
-      cityAddBox(
-        group,
-        cityMaterials.metal,
-        10, 3, 0,
-        5, 2, 5
-      );
-    }
-
-    if (type === 'storage') {
-      cityAddBox(
-        group,
-        cityMaterials.wood,
-        0, 2, -10,
-        7, 4, 5
-      );
-    }
+    entry.group = boyCityBuildingModel(entry.plot.type, lv);
+    entry.group.position.set(entry.slot.x, entry.slot.y, entry.slot.z);
+    const half = boyCityHalfSize(lv);
+    entry.obstacle = { kind: 'box', cx: entry.slot.x, cz: entry.slot.z, hx: half, hz: half };
+    obstacles.push(entry.obstacle);
   }
-
-  group.scale.setScalar(1);
-  group.userData.buildingType = type;
-  group.userData.level = level;
-
-  return group;
+  scene.add(entry.group);
 }
-
-function cityFindSlot(row, col) {
-  const slotId = `building_${row}_${col}`;
-
-  return islandWorld.buildSlots.find(
-    slot => slot.id === slotId
-  );
-}
-
-// City buildings are SOLID (Dell, 2026-12-05): the character must not walk
-// through houses or any object. Each building gets a box obstacle covering
-// its stone foundation (24*size wide, half 12*size). Stored per building id
-// so the obstacle grows when the building is upgraded.
-const cityBuildingObstacles = {};
-function cityBuildingHalfSize(level) {
-  return 12 * (1 + Math.min(level - 1, 29) * 0.025);
-}
-
-function cityCreateAllBuildings() {
-  for (const definition of CITY_BUILDINGS) {
-    const slot = cityFindSlot(
-      definition.row,
-      definition.col
-    );
-
-    if (!slot) {
-      console.warn(
-        'Slot kota tidak ditemukan:',
-        definition.id
-      );
-      continue;
-    }
-
-    const saved = citySave.buildings[definition.id];
-
-    const model = cityCreateBuildingModel(
-      definition.type,
-      saved.level
-    );
-
-    model.position.set(
-      slot.x,
-      slot.y,
-      slot.z
-    );
-
-    model.userData.buildingId = definition.id;
-
-    islandWorld.group.add(model);
-    cityBuildingMeshes[definition.id] = model;
-
-    // solid: Boy (and Annisa, and the car) cannot walk through the building
-    const ob = { kind: 'box', cx: slot.x, cz: slot.z, hx: cityBuildingHalfSize(saved.level), hz: cityBuildingHalfSize(saved.level) };
-    obstacles.push(ob);
-    cityBuildingObstacles[definition.id] = ob;
+// Create all plots + buildings. Called AFTER `obstacles` exists (see the
+// call site next to initBeachgoers) — otherwise the obstacle push hits
+// the same Temporal Dead Zone that broke the loading screen.
+function boyCityInit() {
+  if (boyCityInit.done) return; boyCityInit.done = true;
+  for (const plot of BOY_CITY_PLOTS) {
+    const slot = islandWorld.buildSlots.find(s => s.id === plot.slot);
+    if (!slot) continue;
+    const entry = { plot, slot, level: boyCitySave.levels[plot.type] || 0, group: null, obstacle: null };
+    boyCityPlots.push(entry);
+    boyCityRebuildPlot(entry);
   }
+  boyCityCreatePanel();
 }
-
-// ============================================================
-// END BLOCK 2
-// ============================================================
-
-// ============================================================
-// CITY SYSTEM - BLOCK 3: CITY USER INTERFACE
-// ============================================================
-
-let citySelectedBuilding = 'house';
-
-function cityCreateUI() {
-  if (document.getElementById('city-panel')) return;
-
-  const style = document.createElement('style');
-
-  style.textContent = `
-    #city-open {
-      position: fixed;
-      top: 14px;
-      right: 14px;
-      z-index: 900;
-      padding: 11px 16px;
-      border: 1px solid #d9c18a;
-      border-radius: 10px;
-      background: #315d3a;
-      color: white;
-      font-weight: bold;
-      cursor: pointer;
-    }
-
-    #city-panel {
-      position: fixed;
-      top: 60px;
-      right: 14px;
-      z-index: 901;
-      width: min(340px, calc(100vw - 28px));
-      max-height: 78vh;
-      overflow-y: auto;
-      padding: 18px;
-      border: 2px solid #c8a96b;
-      border-radius: 14px;
-      background: rgba(28, 42, 32, 0.97);
-      color: #fff;
-      font-family: Arial, sans-serif;
-      box-shadow: 0 8px 30px #0008;
-      display: none;
-    }
-
-    #city-panel h2 {
-      margin: 0 0 12px;
-      color: #f2d28b;
-    }
-
-    #city-panel p {
-      margin: 8px 0;
-      line-height: 1.4;
-    }
-
-    #city-panel select,
-    #city-panel button {
-      box-sizing: border-box;
-      width: 100%;
-      margin-top: 9px;
-      padding: 11px;
-      border-radius: 8px;
-      border: 1px solid #c8a96b;
-      font-size: 14px;
-    }
-
-    #city-panel select {
-      background: #f5f0df;
-      color: #222;
-    }
-
-    #city-panel button {
-      background: #547f43;
-      color: white;
-      font-weight: bold;
-      cursor: pointer;
-    }
-
-    #city-panel button:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-
-    #city-close {
-      background: #68433c !important;
-    }
-
-    #city-status {
-      min-height: 42px;
-      color: #f5d98d;
-      font-size: 13px;
-    }
-  `;
-
-  document.head.appendChild(style);
-
-  const openButton = document.createElement('button');
-  openButton.id = 'city-open';
-  openButton.textContent = '🏙️ CITY';
-
+// Build / upgrade actions (from the panel button). Instant for now — no
+// 6-hour timer in the test phase, so Dell can try the flow right away.
+function boyCityBuild(entry) {
+  if (entry.level !== 0) return;
+  if (S.coins < BOY_CITY_BUILD_COST) { boyCityPanelMsg('Koin tidak cukup — butuh ' + BOY_CITY_BUILD_COST + ' 🪙'); return; }
+  S.coins -= BOY_CITY_BUILD_COST;
+  entry.level = 1; boyCitySave.levels[entry.plot.type] = 1; boyCityPersist();
+  boyCityRebuildPlot(entry); boyCityRefreshPanel();
+}
+function boyCityUpgrade(entry) {
+  if (entry.level !== 1) return;
+  if (S.coins < BOY_CITY_UPGRADE_COST) { boyCityPanelMsg('Koin tidak cukup — butuh ' + BOY_CITY_UPGRADE_COST + ' 🪙'); return; }
+  S.coins -= BOY_CITY_UPGRADE_COST;
+  entry.level = 2; boyCitySave.levels[entry.plot.type] = 2; boyCityPersist();
+  boyCityRebuildPlot(entry); boyCityRefreshPanel();
+}
+// The interaction panel: appears when Boy is near a plot/building, shows
+// that building's name + level + the build/upgrade button for THIS one.
+let boyCityPanel = null, boyCityPanelTitle = null, boyCityPanelBtn = null, boyCityPanelMsgEl = null;
+let boyCityNear = null; // the plot entry Boy is currently near (or null)
+function boyCityCreatePanel() {
   const panel = document.createElement('div');
-  panel.id = 'city-panel';
-
-  panel.innerHTML = `
-    <h2>🏙️ City Management</h2>
-
-    <p id="city-coins">Coins: 0</p>
-    <p id="city-level">City Level: 1 / 30</p>
-    <p id="city-timer">City: Ready</p>
-
-    <button id="city-upgrade">Upgrade City</button>
-
-    <hr>
-
-    <p><b>Building Management</b></p>
-
-    <select id="city-building-select">
-      ${CITY_BUILDINGS.map(item =>
-        `<option value="${item.id}">${item.name}</option>`
-      ).join('')}
-    </select>
-
-    <p id="city-building-level">Building Level: 1 / 30</p>
-    <p id="city-building-timer">Building: Ready</p>
-    <p id="city-building-cost">Upgrade Cost: 100 coins</p>
-
-    <button id="city-building-upgrade">Upgrade Building</button>
-
-    <p id="city-status"></p>
-
-    <button id="city-close">Close</button>
-  `;
-
-  document.body.appendChild(openButton);
+  panel.id = 'boy-city-panel';
+  panel.style.cssText = 'position:fixed;left:50%;bottom:110px;transform:translateX(-50%);z-index:30;display:none;background:rgba(20,30,45,0.92);color:#fff;border:1px solid #4a6a8a;border-radius:12px;padding:12px 16px;text-align:center;min-width:240px;box-shadow:0 4px 16px rgba(0,0,0,0.4);';
+  const title = document.createElement('div');
+  title.style.cssText = 'font-size:17px;font-weight:bold;margin-bottom:4px;';
+  panel.appendChild(title);
+  const msg = document.createElement('div');
+  msg.style.cssText = 'font-size:13px;color:#ffd32a;min-height:16px;margin-bottom:6px;';
+  panel.appendChild(msg);
+  const btn = document.createElement('button');
+  btn.style.cssText = 'font-size:16px;padding:8px 18px;border-radius:8px;border:none;background:#27ae60;color:#fff;cursor:pointer;';
+  panel.appendChild(btn);
   document.body.appendChild(panel);
-
-  openButton.addEventListener('click', () => {
-    panel.style.display =
-      panel.style.display === 'block' ? 'none' : 'block';
-
-    cityRefreshUI();
-  });
-
-  document.getElementById('city-close').addEventListener(
-    'click',
-    () => {
-      panel.style.display = 'none';
-    }
-  );
-
-  document.getElementById('city-building-select')
-    .addEventListener('change', event => {
-      citySelectedBuilding = event.target.value;
-      cityRefreshUI();
-    });
-
-  document.getElementById('city-upgrade')
-    .addEventListener('click', cityUpgradeCity);
-
-  document.getElementById('city-building-upgrade')
-    .addEventListener('click', cityUpgradeSelectedBuilding);
-
-  cityRefreshUI();
+  boyCityPanel = panel; boyCityPanelTitle = title; boyCityPanelMsgEl = msg; boyCityPanelBtn = btn;
+  // TEST coins button (top-right) so Dell can try building without fishing
+  // first. TEST ONLY — remove when the economy is ready.
+  const testBtn = document.createElement('button');
+  testBtn.id = 'boy-city-test-coins';
+  testBtn.textContent = '🪙 +100.000 (TEST)';
+  testBtn.style.cssText = 'position:fixed;top:64px;right:12px;z-index:30;font-size:13px;padding:6px 10px;border-radius:8px;border:1px solid #f1c40f;background:rgba(20,30,45,0.85);color:#f1c40f;cursor:pointer;';
+  testBtn.addEventListener('click', () => { S.coins += 100000; boyCityRefreshPanel(); });
+  document.body.appendChild(testBtn);
 }
-
-function citySetStatus(message) {
-  const element = document.getElementById('city-status');
-
-  if (element) element.textContent = message;
+function boyCityPanelMsg(t) { if (boyCityPanelMsgEl) boyCityPanelMsgEl.textContent = t || ''; }
+function boyCityRefreshPanel() {
+  if (!boyCityPanel || !boyCityNear) return;
+  const e = boyCityNear, lv = e.level;
+  boyCityPanelTitle.textContent = '🏙️ ' + e.plot.name + (lv > 0 ? ' — Lv' + lv : ' — Plot Kosong');
+  boyCityPanelMsg('');
+  const btn = boyCityPanelBtn;
+  btn.onclick = null;
+  if (lv === 0) {
+    btn.style.display = ''; btn.disabled = false; btn.style.background = '#27ae60';
+    btn.textContent = '🏗️ Bangun (' + BOY_CITY_BUILD_COST + ' 🪙)';
+    btn.onclick = () => boyCityBuild(e);
+  } else if (lv === 1) {
+    btn.style.display = ''; btn.disabled = false; btn.style.background = '#2980b9';
+    btn.textContent = '⬆️ Upgrade ke Lv2 (' + BOY_CITY_UPGRADE_COST + ' 🪙)';
+    btn.onclick = () => boyCityUpgrade(e);
+  } else {
+    btn.style.display = ''; btn.disabled = true; btn.style.background = '#555';
+    btn.textContent = 'Lv2 (MAX — sementara)';
+  }
 }
-
-function cityRefreshUI() {
-  const panel = document.getElementById('city-panel');
-  if (!panel) return;
-
-  const now = Date.now();
-  const city = citySave.city;
-
-  const cityBusy = city.finishAt > now;
-  const cityCost = cityUpgradeCost(city.level, true);
-
-  document.getElementById('city-coins').textContent =
-    `Coins: ${Math.floor(Number(S.coins) || 0)}`;
-
-  document.getElementById('city-level').textContent =
-    `City Level: ${city.level} / ${CITY_CONFIG.maxLevel}`;
-
-  document.getElementById('city-timer').textContent =
-    cityBusy
-      ? `City upgrade: ${cityFormatTime((city.finishAt - now) / 1000)}`
-      : city.level >= CITY_CONFIG.maxLevel
-        ? 'City: MAX LEVEL'
-        : 'City: Ready';
-
-  const cityButton = document.getElementById('city-upgrade');
-
-  cityButton.disabled =
-    cityBusy ||
-    city.level >= CITY_CONFIG.maxLevel ||
-    Number(S.coins) < cityCost;
-
-  cityButton.textContent =
-    city.level >= CITY_CONFIG.maxLevel
-      ? 'City MAX LEVEL'
-      : `Upgrade City (${cityCost.toLocaleString('en-US')} coins)`;
-
-  const building = citySave.buildings[citySelectedBuilding];
-  const definition = CITY_BUILDINGS.find(
-    item => item.id === citySelectedBuilding
-  );
-
-  const busy = building.finishAt > now;
-  const cost = cityUpgradeCost(building.level);
-
-  document.getElementById('city-building-level').textContent =
-    `${definition.name} Level: ${building.level} / ${CITY_CONFIG.maxLevel}`;
-
-  document.getElementById('city-building-timer').textContent =
-    busy
-      ? `Upgrade: ${cityFormatTime((building.finishAt - now) / 1000)}`
-      : building.level >= CITY_CONFIG.maxLevel
-        ? 'Building: MAX LEVEL'
-        : 'Building: Ready';
-
-  document.getElementById('city-building-cost').textContent =
-    `Upgrade Cost: ${cost.toLocaleString('en-US')} coins`;
-
-  const buildingButton =
-    document.getElementById('city-building-upgrade');
-
-  buildingButton.disabled =
-    busy ||
-    building.level >= CITY_CONFIG.maxLevel ||
-    Number(S.coins) < cost;
-
-  buildingButton.textContent =
-    building.level >= CITY_CONFIG.maxLevel
-      ? 'MAX LEVEL'
-      : `Upgrade Building (${cost.toLocaleString('en-US')} coins)`;
-}
-
-// ============================================================
-// END BLOCK 3
-// ============================================================
-
-// ============================================================
-// CITY SYSTEM - BLOCK 4: UPGRADE & TIMER
-// ============================================================
-
-function cityUpgradeCity() {
-  const city = citySave.city;
-
-  if (city.finishAt > Date.now()) {
-    citySetStatus('City masih dalam proses upgrade.');
-    return;
+// Called every frame from animate(): show the panel for the nearest plot
+// within 6 m of Boy, hide it otherwise.
+function boyCityUpdatePanel() {
+  if (!boyCityPanel) return;
+  let near = null, best = 6;
+  for (const e of boyCityPlots) {
+    const d = Math.hypot(S.pos.x - e.slot.x, S.pos.z - e.slot.z);
+    if (d < best) { best = d; near = e; }
   }
-
-  if (city.level >= CITY_CONFIG.maxLevel) {
-    citySetStatus('City sudah mencapai level maksimum.');
-    return;
-  }
-
-  const cost = cityUpgradeCost(city.level, true);
-
-  if (Number(S.coins) < cost) {
-    citySetStatus('Coins tidak cukup.');
-    return;
-  }
-
-  S.coins -= cost;
-
-  city.finishAt =
-    Date.now() + cityUpgradeDuration(city.level) * 1000;
-
-  cityPersist();
-  cityRefreshUI();
-
-  citySetStatus('Upgrade City dimulai!');
-}
-
-function cityUpgradeSelectedBuilding() {
-  const building = citySave.buildings[citySelectedBuilding];
-
-  if (!building) return;
-
-  if (building.finishAt > Date.now()) {
-    citySetStatus('Bangunan masih dalam proses upgrade.');
-    return;
-  }
-
-  if (building.level >= CITY_CONFIG.maxLevel) {
-    citySetStatus('Bangunan sudah mencapai level maksimum.');
-    return;
-  }
-
-  const cost = cityUpgradeCost(building.level);
-
-  if (Number(S.coins) < cost) {
-    citySetStatus('Coins tidak cukup.');
-    return;
-  }
-
-  S.coins -= cost;
-
-  building.finishAt =
-    Date.now() + cityUpgradeDuration(building.level) * 1000;
-
-  cityPersist();
-  cityRefreshUI();
-
-  citySetStatus('Upgrade bangunan dimulai!');
-}
-
-function cityCompleteBuildingUpgrade(id) {
-  const building = citySave.buildings[id];
-
-  if (!building) return;
-
-  if (building.level >= CITY_CONFIG.maxLevel) {
-    building.finishAt = 0;
-    return;
-  }
-
-  building.level += 1;
-  building.finishAt = 0;
-
-  const oldModel = cityBuildingMeshes[id];
-
-  if (oldModel) {
-    islandWorld.group.remove(oldModel);
-
-    oldModel.traverse(object => {
-      if (object.geometry) object.geometry.dispose();
-    });
-  }
-
-  const definition = CITY_BUILDINGS.find(
-    item => item.id === id
-  );
-
-  const slot = cityFindSlot(
-    definition.row,
-    definition.col
-  );
-
-  if (slot) {
-    const newModel = cityCreateBuildingModel(
-      definition.type,
-      building.level
-    );
-
-    newModel.position.set(slot.x, slot.y, slot.z);
-    newModel.userData.buildingId = id;
-
-    islandWorld.group.add(newModel);
-    cityBuildingMeshes[id] = newModel;
-
-    // the building grew — grow its solid obstacle with it
-    const ob = cityBuildingObstacles[id];
-    if (ob) { const hs = cityBuildingHalfSize(building.level); ob.hx = hs; ob.hz = hs; }
-  }
-
-  cityPersist();
-}
-
-function cityCompleteCityUpgrade() {
-  const city = citySave.city;
-
-  if (city.level >= CITY_CONFIG.maxLevel) {
-    city.finishAt = 0;
-    return;
-  }
-
-  city.level += 1;
-  city.finishAt = 0;
-
-  cityPersist();
-}
-
-let cityUiAccumulator = 0;
-
-function cityUpdate(dt) {
-  const now = Date.now();
-  let changed = false;
-
-  if (
-    citySave.city.finishAt > 0 &&
-    citySave.city.finishAt <= now
-  ) {
-    cityCompleteCityUpgrade();
-    changed = true;
-  }
-
-  for (const definition of CITY_BUILDINGS) {
-    const building = citySave.buildings[definition.id];
-
-    if (building.finishAt > 0 && building.finishAt <= now) {
-      cityCompleteBuildingUpgrade(definition.id);
-      changed = true;
-    }
-  }
-
-  cityUiAccumulator += dt;
-
-  if (changed || cityUiAccumulator >= 1) {
-    cityUiAccumulator = 0;
-    cityRefreshUI();
+  if (near !== boyCityNear) {
+    boyCityNear = near;
+    if (near) { boyCityPanel.style.display = 'block'; boyCityRefreshPanel(); }
+    else { boyCityPanel.style.display = 'none'; }
+  } else if (near) {
+    // keep the coin count fresh (the button shows the cost, the title the level)
+    boyCityRefreshPanel();
   }
 }
 
-// ============================================================
-// END BLOCK 4
-// ============================================================
-
-// ============================================================
-// CITY SYSTEM - BLOCK 5: INITIALIZATION
-// ============================================================
-
-function cityInit() {
-  // Pulihkan upgrade yang sudah selesai saat game ditutup.
-  const now = Date.now();
-
-  if (
-    citySave.city.finishAt > 0 &&
-    citySave.city.finishAt <= now
-  ) {
-    cityCompleteCityUpgrade();
-  }
-
-  for (const definition of CITY_BUILDINGS) {
-    const building = citySave.buildings[definition.id];
-
-    if (building.finishAt > 0 && building.finishAt <= now) {
-      building.level = Math.min(
-        CITY_CONFIG.maxLevel,
-        building.level + 1
-      );
-
-      building.finishAt = 0;
-    }
-  }
-
-  cityPersist();
-
-  // Buat semua model bangunan.
-  cityCreateAllBuildings();
-
-  // Buat panel kontrol.
-  cityCreateUI();
-
-  console.log(
-    'City System aktif:',
-    islandWorld.buildSlots.length,
-    'slot tersedia'
-  );
-}
-
-// ============================================================
-// END BLOCK 5
-// ============================================================
 // ground height at any (x, z) — the ground Boy and Annisa walk on.
 // (The old world was flat at y = 1.2; the new island has real hills,
 // a sloping beach and a city plain, so the characters must follow it.)
@@ -3067,6 +2515,8 @@ const carObstacle = { kind: 'circle', x: car.x, z: car.z, r: 2.5 };
 obstacles.push(carObstacle);
 // the beach crowd (defined above) — created now that `obstacles` exists
 initBeachgoers();
+// Boy's city plots + buildings (after `obstacles` exists — see boyCityInit).
+boyCityInit();
 function obstacleAt(x, z) { // the obstacle at this point, or null
   for (const o of obstacles) {
     if (o.kind === 'box') {
@@ -3930,50 +3380,6 @@ if (S.bestCatch) {
 renderShop();
 
 
-// Aktifkan sistem City setelah state game (S) tersedia.
-cityInit();
-
-// ============================================================
-// TEST ONLY — HAPUS SETELAH SELESAI TES (Dell, 2026-12-05)
-// Tombol tes di panel kota: beri coins + selesaikan upgrade instan,
-// supaya Dell bisa mengetes upgrade bangunan tanpa menunggu 6 jam.
-// Hapus seluruh blok ini setelah tes selesai.
-// ============================================================
-function cityTestGiveCoins() {
-  S.coins += 100000;
-  cityRefreshUI();
-  citySetStatus('TEST: +100.000 coins');
-}
-function cityTestFinishAll() {
-  const now = Date.now();
-  if (citySave.city.finishAt > 0) citySave.city.finishAt = now;
-  for (const b of Object.values(citySave.buildings)) {
-    if (b.finishAt > 0) b.finishAt = now;
-  }
-  cityUpdate(0); // selesaikan sekarang juga (naik level + rebuild model)
-  citySetStatus('TEST: semua upgrade diselesaikan');
-}
-{
-  // Panel kota sudah dibuat oleh cityInit() di atas, jadi tombol
-  // TEST bisa langsung ditempel di bawah tombol Close.
-  const panel = document.getElementById('city-panel');
-  if (panel) {
-    const hr = document.createElement('hr');
-    panel.appendChild(hr);
-    const title = document.createElement('p');
-    title.innerHTML = '<b>TEST ONLY — hapus setelah tes</b>';
-    panel.appendChild(title);
-    const coinBtn = document.createElement('button');
-    coinBtn.textContent = '🪙 +100.000 Coins (TEST)';
-    coinBtn.addEventListener('click', cityTestGiveCoins);
-    panel.appendChild(coinBtn);
-    const fastBtn = document.createElement('button');
-    fastBtn.textContent = '⚡ Selesaikan Semua Upgrade (TEST)';
-    fastBtn.addEventListener('click', cityTestFinishAll);
-    panel.appendChild(fastBtn);
-  }
-}
-
 /* ================================================================
    Main loop
    ================================================================ */
@@ -3984,10 +3390,8 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
 
-  // City timer berjalan berdasarkan waktu nyata,
-  // termasuk saat game sedang pause.
-  cityUpdate(dt);
   if (S.started && !S.paused) {
+    boyCityUpdatePanel();
     updateMovement(dt);
     updateSky(dt);
     if (mixer) mixer.update(dt);

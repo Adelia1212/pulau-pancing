@@ -298,16 +298,14 @@ check('cat: paw offset measured at load (origin sits above the paws)',
 check('cat: paw offset added to her Y everywhere (walking, boat, car)',
   html.includes('catGroup.position.y = groundY(catGroup.position.x, catGroup.position.z) + catPawOffset;') &&
   html.includes('boatDeckY() + catPawOffset') && html.includes('carBedY() + catPawOffset'));
-// (2) City buildings were never in the obstacles list, so Boy walked straight
-// through houses. Each building now gets a box obstacle over its stone
-// foundation (half 12*size), stored per id so it grows on upgrade.
-check('city buildings are solid (box obstacle over the foundation, grows on upgrade)',
-  html.includes('const cityBuildingObstacles = {};') && html.includes('function cityBuildingHalfSize(level)') &&
-  html.includes("12 * (1 + Math.min(level - 1, 29) * 0.025)") &&
-  html.includes("const ob = { kind: 'box', cx: slot.x, cz: slot.z, hx: cityBuildingHalfSize(saved.level), hz: cityBuildingHalfSize(saved.level) };") &&
-  html.includes('cityBuildingObstacles[definition.id] = ob;') &&
-  html.includes('const ob = cityBuildingObstacles[id];') &&
-  html.includes('ob.hx = hs; ob.hz = hs;'));
+// (2) City buildings are solid — a built building gets a box obstacle over
+// its footprint (Lv1 half 7, Lv2 half 10), stored per plot so it grows on
+// upgrade; empty plots are walkable (Boy walks onto them to build).
+check('city buildings are solid (box obstacle over the footprint, grows on upgrade; empty plots walkable)',
+  html.includes('function boyCityHalfSize(level)') &&
+  html.includes('return level <= 0 ? 0 : (level >= 2 ? 10 : 7);') &&
+  html.includes("entry.obstacle = { kind: 'box', cx: entry.slot.x, cz: entry.slot.z, hx: half, hz: half };") &&
+  html.includes('obstacles.push(entry.obstacle);'));
 // (3) The parked car was walk-through too (Dell's screenshot: Boy walks
 // straight through the pickup). A circle obstacle follows the car as it
 // drives; disembark lands 3.2 m out, clear of the 2.5 m obstacle.
@@ -934,44 +932,50 @@ check('rod upgrades still widen the zone on top of the new base (+8% per level)'
   CFG.greenPerRod === 0.08 && Math.abs((CFG.greenBase + 2 * CFG.greenPerRod) - (0.22 * 1.15 + 0.16)) < 0.001,
   'Lv3 zone=' + (CFG.greenBase + 2 * CFG.greenPerRod).toFixed(3));
 
-// ---- City System (ChatGPT blocks 1-6, Dell 2026-12-05 — installed verbatim, no logic changes) ----
-check('city config: max level 30, base costs 100/150, first upgrade 6h, storage key boyAnnisaCitySave_v1',
-  html.includes('maxLevel: 30') && html.includes('baseBuildingCost: 100') && html.includes('baseCityCost: 150') &&
-  html.includes('firstUpgradeSeconds: 6 * 60 * 60') && html.includes("storageKey: 'boyAnnisaCitySave_v1'"));
-check('city has 7 buildings (townhall, house, farm, storage, workshop, lumbermill, quarry)',
-  ['townhall', 'house', 'farm', 'storage', 'workshop', 'lumbermill', 'quarry'].every((id) => html.includes(`id: '${id}'`)));
-check('city upgrade cost doubles per level (Lv1 100, Lv2 200) and duration doubles from 6h',
-  html.includes('return base * Math.pow(2, level - 1);') && html.includes('return CITY_CONFIG.firstUpgradeSeconds *\n    Math.pow(2, level - 1);'));
-check('city blocks 1-5 sit right after the islandWorld line (in order 1..5)',
+// ---- Boy's City (Dell 2026-12-05 — ChatGPT city DELETED, rebuilt from raw plots) ----
+// The ChatGPT city (pre-built, dead, character could not enter) is gone.
+// Boy walks to an empty plot, builds (pays coins), upgrades to Lv2 (max for
+// now). The important thing is the build + upgrade menu works first.
+check('ChatGPT city is gone (no CITY_CONFIG, no cityInit/cityUpdate, no old city-panel)',
+  !html.includes('CITY_CONFIG') && !html.includes('cityInit') && !html.includes('cityUpdate') &&
+  !html.includes("panel.id = 'city-panel';") && !html.includes('boyAnnisaCitySave_v1'));
+check('boy city: 7 plots on the same city slots (townhall, house, farm, storage, workshop, lumbermill, quarry), max Lv2, build 100 / upgrade 200',
+  html.includes('const BOY_CITY_MAX_LEVEL = 2;') &&
+  html.includes('const BOY_CITY_BUILD_COST = 100;') &&
+  html.includes('const BOY_CITY_UPGRADE_COST = 200;') &&
+  html.includes("const BOY_CITY_SAVE_KEY = 'boyCitySave_v1';") &&
+  ['townhall', 'house', 'farm', 'storage', 'workshop', 'lumbermill', 'quarry'].every((t) => html.includes(`type: '${t}'`)));
+check('boy city: empty plots (foundation pad + corner posts + sign, walkable) and new building models per type, Lv1 basic / Lv2 bigger + detail',
+  html.includes('function boyCityPlotVisual(plot, slot)') &&
+  html.includes('function boyCityBuildingModel(type, level)') &&
+  html.includes('const big = level >= 2;') &&
+  html.includes("if (type === 'townhall')") && html.includes("} else if (type === 'house')") &&
+  html.includes("} else if (type === 'farm')") && html.includes("} else if (type === 'storage')") &&
+  html.includes("} else if (type === 'workshop')") && html.includes("} else if (type === 'lumbermill')"));
+check('boy city: build pays 100 and sets Lv1, upgrade pays 200 and sets Lv2 (max), levels persist to localStorage',
+  html.includes('function boyCityBuild(entry)') && html.includes('S.coins -= BOY_CITY_BUILD_COST;') &&
+  html.includes('entry.level = 1;') &&
+  html.includes('function boyCityUpgrade(entry)') && html.includes('S.coins -= BOY_CITY_UPGRADE_COST;') &&
+  html.includes('entry.level = 2;') &&
+  html.includes('function boyCityPersist()') && html.includes('localStorage.setItem(BOY_CITY_SAVE_KEY'));
+check('boy city: panel appears near a plot/building (within 6 m) with the build/upgrade button for THAT building, hidden otherwise',
+  html.includes('function boyCityCreatePanel()') && html.includes("panel.id = 'boy-city-panel';") &&
+  html.includes('function boyCityUpdatePanel()') && html.includes('let near = null, best = 6;') &&
+  html.includes("btn.textContent = '🏗️ Bangun (' + BOY_CITY_BUILD_COST + ' 🪙)';") &&
+  html.includes("btn.textContent = '⬆️ Upgrade ke Lv2 (' + BOY_CITY_UPGRADE_COST + ' 🪙)';") &&
+  html.includes("btn.textContent = 'Lv2 (MAX — sementara)';"));
+check('boy city: init runs after obstacles exists (no TDZ) and the panel updates every frame in animate()',
   (() => {
-    const a = html.indexOf('const islandWorld = createBoyAnnisaIsland');
-    const b1 = html.indexOf('// CITY SYSTEM - BLOCK 1:');
-    const b2 = html.indexOf('// CITY SYSTEM - BLOCK 2:');
-    const b3 = html.indexOf('// CITY SYSTEM - BLOCK 3:');
-    const b4 = html.indexOf('// CITY SYSTEM - BLOCK 4:');
-    const b5 = html.indexOf('// CITY SYSTEM - BLOCK 5:');
-    return a > 0 && b1 > a && b2 > b1 && b3 > b2 && b4 > b3 && b5 > b4;
+    const o = html.indexOf('obstacles.push(carObstacle);');
+    const b = html.indexOf('boyCityInit();');
+    const a = html.indexOf('boyCityUpdatePanel();');
+    const m = html.indexOf('updateMovement(dt);');
+    return o > 0 && b > o && a > 0 && m > a;
   })());
-check('city init runs after renderShop() (Block 6A)',
-  (() => {
-    const r = html.indexOf('\nrenderShop();');
-    const c = html.indexOf('\ncityInit();');
-    return r > 0 && c > r && c - r < 200;
-  })());
-check('city timer runs every frame in animate() right after elapsed += dt (Block 6B)',
-  html.includes('  const dt = Math.min(clock.getDelta(), 0.05);\n  elapsed += dt;\n\n  // City timer berjalan berdasarkan waktu nyata,\n  // termasuk saat game sedang pause.\n  cityUpdate(dt);'));
-check('city buildings use the island build slots (building_R_C) and the island group',
-  html.includes("const slotId = `building_${row}_${col}`;") && html.includes('islandWorld.buildSlots.find') && html.includes('islandWorld.group.add(model)'));
-check('city UI has a CITY button + panel and spends S.coins on upgrades',
-  html.includes("openButton.textContent = '🏙️ CITY';") && html.includes("panel.id = 'city-panel';") && html.includes('S.coins -= cost;'));
-check('city save/load clamps levels to 1..30 and persists to localStorage',
-  html.includes('Math.max(1, Math.min(\n          CITY_CONFIG.maxLevel,') && html.includes("localStorage.setItem(\n      CITY_CONFIG.storageKey,"));
-check('TEST ONLY block (remove after testing): +100.000 coins button + finish-all-upgrades button in the city panel',
-  html.includes('TEST ONLY — HAPUS SETELAH SELESAI TES') &&
-  html.includes('function cityTestGiveCoins()') && html.includes('S.coins += 100000;') &&
-  html.includes('function cityTestFinishAll()') && html.includes('cityUpdate(0);') &&
-  html.includes("coinBtn.textContent = '🪙 +100.000 Coins (TEST)';") &&
-  html.includes("fastBtn.textContent = '⚡ Selesaikan Semua Upgrade (TEST)';"));
+check('boy city TEST coins button (remove later): +100.000 coins, top-right',
+  html.includes("testBtn.id = 'boy-city-test-coins';") &&
+  html.includes("testBtn.textContent = '🪙 +100.000 (TEST)';") &&
+  html.includes('S.coins += 100000;'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
