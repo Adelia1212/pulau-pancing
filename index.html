@@ -479,6 +479,28 @@ function makeCarWheel(x, y, z, isFront) {
   carGroup.add(steer);
   carWheels.push({ spin, steer, isFront });
 }
+// the car must TILT with the terrain (Dell, 2026-12-05): a level car on a
+// slope buried its uphill wheels — it never read the ground under the
+// wheels, only under its centre. Pitch + roll now follow the terrain
+// sampled ahead/behind and left/right of the car, so the wheels stay on
+// the ground on any slope. Order YXZ: yaw first, then roll (X, the length
+// axis) and pitch (Z, the width axis) in the car's own frame. Front up
+// when the ground rises ahead, right side up when it rises to the right.
+function carUpdateTransform() {
+  if (!carGroup) return;
+  carGroup.position.set(car.x, groundHeight(car.x, car.z) + 0.5 * CAR_SCALE, car.z);
+  const fx = Math.sin(car.heading), fz = Math.cos(car.heading); // forward
+  const rx = Math.cos(car.heading), rz = -Math.sin(car.heading); // right
+  const d = 1.5, w = 1.0; // half-length / half-width sample distance
+  const hF = groundHeight(car.x + fx * d, car.z + fz * d);
+  const hB = groundHeight(car.x - fx * d, car.z - fz * d);
+  const hR = groundHeight(car.x + rx * w, car.z + rz * w);
+  const hL = groundHeight(car.x - rx * w, car.z - rz * w);
+  carGroup.rotation.order = 'YXZ';
+  carGroup.rotation.y = car.heading + Math.PI / 2;
+  carGroup.rotation.x = -Math.atan2(hR - hL, 2 * w);
+  carGroup.rotation.z = -Math.atan2(hF - hB, 2 * d) - (S.onCar ? car.turn * 0.03 : 0);
+}
 function loadCar() {
   if (carGLB || loadCar.started) return;
   loadCar.started = true;
@@ -500,8 +522,7 @@ function loadCar() {
     carGroup.add(c);
     // wheels touch the ground: the model is 1.0 m tall (half 0.5), so the
     // group sits half a scaled height above the terrain
-    carGroup.position.set(car.x, groundHeight(car.x, car.z) + 0.5 * CAR_SCALE, car.z);
-    carGroup.rotation.y = car.heading + Math.PI / 2;
+    carUpdateTransform();
     scene.add(carGroup);
     // spinning wheels over the model's own (front = cab end, local -X)
     makeCarWheel(-1.534, -0.699, -0.635, true);
@@ -1047,6 +1068,41 @@ function boyCityOuterFence() {
   const street = new THREE.Mesh(new THREE.BoxGeometry(6, 0.15, h * 2), boyCityMat(0xb59a6a, 1));
   street.position.set(0, groundY(0, cz) + 0.05, cz);
   street.receiveShadow = true; g.add(street);
+  // the asphalt road (Dell, 2026-12-05): from the city gate south to the
+  // beach, so Boy can drive the truck to the pier. A ribbon that follows
+  // the terrain (one segment every 5 m), dark asphalt + a dashed white
+  // centre line. It is a flat surface, not an obstacle, so Boy and the
+  // car drive over it freely.
+  const roadZ0 = cz + h, roadZ1 = 920; // gate (z=75) -> beach (z=920)
+  const roadHalf = 3, roadStep = 5;
+  const roadPts = [];
+  for (let z = roadZ0; z <= roadZ1; z += roadStep) roadPts.push(z);
+  if (roadPts[roadPts.length - 1] !== roadZ1) roadPts.push(roadZ1);
+  const rp = [], ri = [];
+  roadPts.forEach((z, i) => {
+    rp.push(-roadHalf, groundHeight(-roadHalf, z) + 0.05, z, roadHalf, groundHeight(roadHalf, z) + 0.05, z);
+    if (i > 0) { const a = (i - 1) * 2; ri.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  });
+  const roadGeo = new THREE.BufferGeometry();
+  roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3));
+  roadGeo.setIndex(ri);
+  roadGeo.computeVertexNormals();
+  const road = new THREE.Mesh(roadGeo, boyCityMat(0x333333, 1));
+  road.receiveShadow = true; g.add(road);
+  // dashed centre line (white, one merged mesh, a 2 m dash every 6 m)
+  const dp = [], di = [];
+  let dashI = 0;
+  for (let z = roadZ0 + 3; z < roadZ1 - 2; z += 6) {
+    const y0 = groundHeight(0, z) + 0.07, y1 = groundHeight(0, z + 2) + 0.07;
+    dp.push(-0.08, y0, z, 0.08, y0, z, -0.08, y1, z + 2, 0.08, y1, z + 2);
+    const a = dashI * 4; di.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); dashI++;
+  }
+  const dashGeo = new THREE.BufferGeometry();
+  dashGeo.setAttribute('position', new THREE.Float32BufferAttribute(dp, 3));
+  dashGeo.setIndex(di);
+  dashGeo.computeVertexNormals();
+  const dashes = new THREE.Mesh(dashGeo, boyCityMat(0xeeeeee, 1));
+  dashes.receiveShadow = true; g.add(dashes);
   return g;
 }
 function boyCityInit() {
@@ -3823,12 +3879,9 @@ function animate() {
       distantBoat.rotation.z = Math.sin(elapsed * 0.7) * 0.02 - (S.onBoat ? boat.turn * 0.05 : 0);
     }
     moorRing.position.y = -2.0 + waveHeight(PIER.moorX, PIER.moorZ) * 0.5;
-    // the car: follows the terrain, heading + lean from driving
-    if (carGroup) {
-      carGroup.position.set(car.x, groundHeight(car.x, car.z) + 0.5 * CAR_SCALE, car.z);
-      carGroup.rotation.y = car.heading + Math.PI / 2;
-      carGroup.rotation.z = -(S.onCar ? car.turn * 0.03 : 0); // lean into turns
-    }
+    // the car: follows the terrain, heading + lean from driving (tilts
+    // with the slope so the wheels stay on the ground, never buried)
+    if (carGroup) carUpdateTransform();
     // the car's solid obstacle follows it (so nobody walks through the truck)
     carObstacle.x = car.x; carObstacle.z = car.z;
     // the wheels turn with the distance driven (and the front ones steer)

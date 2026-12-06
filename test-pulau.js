@@ -291,7 +291,8 @@ check('car: Boy rides in the truck bed, Annisa next to him (cat onCar branch)',
 check('car: idle pose applies while driving (he stands in the bed, the car moves — never T-pose)',
   html.includes("(!S.moving || S.onBoat || S.onCar)"));
 check('car: visual follows the terrain + heading and leans into turns',
-  html.includes('if (carGroup) {') && html.includes('carGroup.position.set(car.x, groundHeight(car.x, car.z) + 0.5 * CAR_SCALE, car.z);') &&
+  html.includes('if (carGroup) carUpdateTransform();') &&
+  html.includes('carGroup.position.set(car.x, groundHeight(car.x, car.z) + 0.5 * CAR_SCALE, car.z);') &&
   html.includes('carGroup.rotation.y = car.heading + Math.PI / 2'));
 check('car: faces the right way (Meshy cab at local -X, so rotation is heading + PI/2, NOT -PI/2 like the boat)',
   html.includes('car.heading + Math.PI / 2') && !html.includes('carGroup.rotation.y = car.heading - Math.PI / 2') &&
@@ -907,6 +908,23 @@ check('loading screen can never freeze from a not-yet-declared flag (Dell 2026-1
   (html.match(/let glbLoaded/g) || []).length === 1 &&
   html.indexOf('let glbLoaded') < html.indexOf('function updateLoadUI') &&
   html.indexOf('let glbLoaded') < html.indexOf('loadCar(); loadLegendaryFish();'));
+check('car tilts with the terrain (Dell 2026-12-05: "mobil itu terkubur" on a slope — a level car buried its uphill wheels) — pitch + roll follow the ground sampled ahead/behind and left/right, so the wheels stay on the ground',
+  html.includes('function carUpdateTransform()') &&
+  html.includes("carGroup.rotation.order = 'YXZ';") &&
+  html.includes("carGroup.rotation.x = -Math.atan2(hR - hL, 2 * w);") &&
+  html.includes("carGroup.rotation.z = -Math.atan2(hF - hB, 2 * d)") &&
+  html.includes("groundHeight(car.x + fx * d, car.z + fz * d)") &&
+  html.includes("groundHeight(car.x + rx * w, car.z + rz * w)") &&
+  html.includes("carUpdateTransform();") &&
+  !html.includes("carGroup.rotation.z = -(S.onCar ? car.turn * 0.03 : 0); // lean into turns"));
+check('asphalt road from the city gate to the beach (Dell 2026-12-05) — a ribbon that follows the terrain from the gate (z=75) to the beach (z=920) at x=0, dark asphalt + dashed white centre line, a flat surface not an obstacle',
+  html.includes('const roadZ0 = cz + h, roadZ1 = 920;') &&
+  html.includes('const roadHalf = 3, roadStep = 5;') &&
+  html.includes('groundHeight(-roadHalf, z) + 0.05') &&
+  html.includes('groundHeight(roadHalf, z) + 0.05') &&
+  html.includes('boyCityMat(0x333333, 1)') &&
+  html.includes('boyCityMat(0xeeeeee, 1)') &&
+  html.includes('dashed centre line'));
 check('construction cooldown (Dell 2026-12-05: build 12 h, upgrade Lv1->Lv2 24 h, speed up with coins from fishing) — countdown engine, scaffold while building, panel + shop speed-up, loaded from save at init',
   html.includes('const BOY_CITY_BUILD_HOURS = 12;') &&
   html.includes('const BOY_CITY_UPGRADE_HOURS = 24;') &&
