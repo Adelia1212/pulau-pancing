@@ -973,14 +973,22 @@ check('farm crops are leafy heads, not pine trees (Dell 2026-12-05: "ini tanaman
       farm.includes('crop.scale.y = 0.7;') &&
       !farm.includes('ConeGeometry');
   })());
-check('building/upgrade never traps Boy inside his own building (Dell 2026-12-05: stuck in the Lv2 farm) — eject to the nearest edge after build + upgrade',
+check('building/upgrade never traps Boy inside his own building (Dell 2026-12-05: stuck in the Lv2 farm) — eject to just outside the fence after build + upgrade',
   html.includes('function boyCityEjectFromBuilding(entry)') &&
-  html.includes("if (!ob || ob.kind !== 'box') return;") &&
+  html.includes('const cx = entry.slot.x, cz = entry.slot.z, half = BOY_CITY_FENCE_HALF;') &&
   html.includes('boyCityRebuildPlot(entry); boyCityEjectFromBuilding(entry); boyCityRefreshPanel();'));
 check('fence around each built building (Dell 2026-12-05: "buat pagar sekeliling bangunan sehingga karakter ga terjebak") — wooden posts + rails at the solid line, panel reachable from outside it',
   html.includes('function boyCityFence(half)') &&
-  html.includes('entry.group.add(boyCityFence(half));') &&
+  html.includes('entry.group.add(boyCityFence(BOY_CITY_FENCE_HALF));') &&
   html.includes('let near = null, best = 14; // reachable from outside the fence (Lv2 fence is 10 m out)'));
+check('fence has a GATE so Boy can freely go in and out of the city (Dell 2026-12-05: "pastikan ada pintu keluar") — 3 m gap in the south side, gate posts + lintel, fence sides are solid except the gap',
+  html.includes('const BOY_CITY_FENCE_HALF = 12;') &&
+  html.includes('const BOY_CITY_GATE_HALF = 1.5;') &&
+  html.includes('function boyCityFenceObstacles(cx, cz, half)') &&
+  html.includes('// south-left') && html.includes('// south-right') &&
+  html.includes('entry.fenceObstacles = boyCityFenceObstacles(entry.slot.x, entry.slot.z, BOY_CITY_FENCE_HALF);') &&
+  html.includes('const cx = entry.slot.x, cz = entry.slot.z, half = BOY_CITY_FENCE_HALF;') &&
+  html.includes("if (Math.abs(dx) >= half + 0.5 || Math.abs(dz) >= half + 0.5) return;"));
 check('boy city: build pays 100 and sets Lv1, upgrade pays 200 and sets Lv2 (max), levels persist to localStorage',
   html.includes('function boyCityBuild(entry)') && html.includes('S.coins -= BOY_CITY_BUILD_COST;') &&
   html.includes('entry.level = 1;') &&

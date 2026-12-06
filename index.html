@@ -876,31 +876,58 @@ function boyCityPlotVisual(plot, slot) {
 // Per-plot state: { plot, slot, level, group (model or plot visual), obstacle }
 const boyCityPlots = [];
 function boyCityHalfSize(level) { return level <= 0 ? 0 : (level >= 2 ? 10 : 7); }
-// Wooden fence around a square of half-size `half` (the building's solid
-// line). Posts + two rails per side; the gate is closed — Boy walks around
-// the fence, never inside it.
+// Wooden fence around the plot (half 12, the 24x24 foundation pad), with a
+// GATE on the south side (Dell, 2026-12-05: "pastikan ada pintu keluar
+// untuk karakter agar dia bisa bebas keluar masuk kota"). The gate is a 3 m
+// gap in the south fence — facing the beach/road Boy comes from — with two
+// tall gate posts and a lintel beam across the top, so it reads as a
+// doorway. Boy walks through the gate into the yard, around the building,
+// and back out; he is never locked in. The fence sides are the solid line;
+// the gate gap is the only way in and out.
+const BOY_CITY_FENCE_HALF = 12;
+const BOY_CITY_GATE_HALF = 1.5; // the gate gap is 3 m wide (x -1.5..1.5)
 function boyCityFence(half) {
   const g = new THREE.Group();
   const postM = boyCityMat(0x6b4226), railM = boyCityMat(0x8a5a2a);
-  const post = (x, z) => {
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 1.4, 6), postM);
-    p.position.set(x, 0.7, z); p.castShadow = true; g.add(p);
+  const post = (x, z, h = 1.4) => {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, h, 6), postM);
+    p.position.set(x, h / 2, z); p.castShadow = true; g.add(p);
   };
   const rail = (w, x, y, z, rotY) => {
     const r = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, 0.12), railM);
     r.position.set(x, y, z); r.rotation.y = rotY; r.castShadow = true; g.add(r);
   };
-  // posts along each side, ~3 m apart (corners shared)
+  // posts along each side, ~3 m apart (corners shared); the south side
+  // skips the gate gap in the middle
   const step = 3;
   for (let d = -half; d <= half; d += step) {
-    post(d, -half); post(d, half); post(-half, d); post(half, d);
+    post(d, -half); post(-half, d); post(half, d);
+    if (Math.abs(d) > BOY_CITY_GATE_HALF + 0.5) post(d, half);
   }
-  // two rails per side
+  // two rails per side; the south side is two segments (the gate gap)
   for (const y of [0.5, 1.0]) {
-    rail(half * 2, 0, y, -half, 0); rail(half * 2, 0, y, half, 0);
+    rail(half * 2, 0, y, -half, 0);
+    rail(half - BOY_CITY_GATE_HALF, -(half + BOY_CITY_GATE_HALF) / 2, y, half, 0);
+    rail(half - BOY_CITY_GATE_HALF, (half + BOY_CITY_GATE_HALF) / 2, y, half, 0);
     rail(half * 2, -half, y, 0, Math.PI / 2); rail(half * 2, half, y, 0, Math.PI / 2);
   }
+  // the gate itself: two tall posts + a lintel beam across the top
+  post(-BOY_CITY_GATE_HALF, half, 2.2); post(BOY_CITY_GATE_HALF, half, 2.2);
+  rail(BOY_CITY_GATE_HALF * 2 + 0.6, 0, 2.1, half, 0);
   return g;
+}
+// The fence sides as solid obstacles (thin boxes). The south side is two
+// segments — the 3 m gate gap between them is open, the only way in/out.
+function boyCityFenceObstacles(cx, cz, half) {
+  const t = 0.3, g = BOY_CITY_GATE_HALF;
+  const seg = (half - g) / 2; // half-width of one south segment
+  return [
+    { kind: 'box', cx, cz: cz - half, hx: half, hz: t }, // north
+    { kind: 'box', cx: cx - (half + g) / 2, cz: cz + half, hx: seg, hz: t }, // south-left
+    { kind: 'box', cx: cx + (half + g) / 2, cz: cz + half, hx: seg, hz: t }, // south-right
+    { kind: 'box', cx: cx - half, cz, hx: t, hz: half }, // west
+    { kind: 'box', cx: cx + half, cz, hx: t, hz: half }, // east
+  ];
 }
 // (Re)build one plot: empty plot visual at Lv0, building model at Lv1/Lv2.
 // The solid obstacle follows the building (empty plots are walkable).
@@ -910,6 +937,12 @@ function boyCityRebuildPlot(entry) {
     const i = obstacles.indexOf(entry.obstacle); if (i >= 0) obstacles.splice(i, 1);
     entry.obstacle = null;
   }
+  if (entry.fenceObstacles) {
+    for (const fo of entry.fenceObstacles) {
+      const j = obstacles.indexOf(fo); if (j >= 0) obstacles.splice(j, 1);
+    }
+    entry.fenceObstacles = null;
+  }
   const lv = entry.level;
   if (lv <= 0) {
     entry.group = boyCityPlotVisual(entry.plot, entry.slot);
@@ -917,10 +950,12 @@ function boyCityRebuildPlot(entry) {
     entry.group = boyCityBuildingModel(entry.plot.type, lv);
     entry.group.position.set(entry.slot.x, entry.slot.y, entry.slot.z);
     const half = boyCityHalfSize(lv);
-    // a fence around the building (Dell) — the visible solid boundary
-    entry.group.add(boyCityFence(half));
+    // a fence around the plot, with a gate (Dell) — the visible boundary
+    entry.group.add(boyCityFence(BOY_CITY_FENCE_HALF));
     entry.obstacle = { kind: 'box', cx: entry.slot.x, cz: entry.slot.z, hx: half, hz: half };
     obstacles.push(entry.obstacle);
+    entry.fenceObstacles = boyCityFenceObstacles(entry.slot.x, entry.slot.z, BOY_CITY_FENCE_HALF);
+    for (const fo of entry.fenceObstacles) obstacles.push(fo);
   }
   scene.add(entry.group);
 }
@@ -932,7 +967,7 @@ function boyCityInit() {
   for (const plot of BOY_CITY_PLOTS) {
     const slot = islandWorld.buildSlots.find(s => s.id === plot.slot);
     if (!slot) continue;
-    const entry = { plot, slot, level: boyCitySave.levels[plot.type] || 0, group: null, obstacle: null };
+    const entry = { plot, slot, level: boyCitySave.levels[plot.type] || 0, group: null, obstacle: null, fenceObstacles: null };
     boyCityPlots.push(entry);
     boyCityRebuildPlot(entry);
   }
@@ -944,13 +979,15 @@ function boyCityInit() {
 // standing on the plot), push him out to the nearest edge — otherwise he is
 // trapped inside his own solid building and cannot walk out (Dell, 2026-12-05).
 function boyCityEjectFromBuilding(entry) {
-  const ob = entry.obstacle;
-  if (!ob || ob.kind !== 'box') return;
-  const dx = S.pos.x - ob.cx, dz = S.pos.z - ob.cz;
-  if (Math.abs(dx) >= ob.hx + 0.5 || Math.abs(dz) >= ob.hz + 0.5) return;
-  const px = ob.hx + 0.6 - Math.abs(dx), pz = ob.hz + 0.6 - Math.abs(dz);
-  if (px < pz) S.pos.x = ob.cx + (dx >= 0 ? 1 : -1) * (ob.hx + 0.6);
-  else S.pos.z = ob.cz + (dz >= 0 ? 1 : -1) * (ob.hz + 0.6);
+  // Push Boy outside the FENCE (half 12), not just the building — after
+  // building he lands outside the yard, free, and can walk back in
+  // through the gate whenever he wants.
+  const cx = entry.slot.x, cz = entry.slot.z, half = BOY_CITY_FENCE_HALF;
+  const dx = S.pos.x - cx, dz = S.pos.z - cz;
+  if (Math.abs(dx) >= half + 0.5 || Math.abs(dz) >= half + 0.5) return;
+  const px = half + 0.6 - Math.abs(dx), pz = half + 0.6 - Math.abs(dz);
+  if (px < pz) S.pos.x = cx + (dx >= 0 ? 1 : -1) * (half + 0.6);
+  else S.pos.z = cz + (dz >= 0 ? 1 : -1) * (half + 0.6);
   S.pos.y = groundY(S.pos.x, S.pos.z);
   if (fisherman) fisherman.position.copy(S.pos);
 }
