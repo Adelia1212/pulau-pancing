@@ -26,6 +26,15 @@
     color:#4a2400; background:linear-gradient(180deg,#ffe066,#ffb347); border:3px solid #fff3c4;
     border-radius:40px; padding:16px 46px; cursor:pointer; box-shadow:0 8px 30px rgba(255,170,40,.55); }
   #start-btn:hover { transform:scale(1.05); }
+  #start-btn:disabled { background:linear-gradient(180deg,#8a8a8a,#6a6a6a); border-color:#ccc;
+    color:#eee; cursor:wait; box-shadow:none; }
+  #start-btn:disabled:hover { transform:none; }
+  /* download loading bar (MLBB-style, Dell 2026-12-05) */
+  #load-wrap { margin-top:16px; width:min(360px, 86vw); }
+  #load-bar { height:14px; background:rgba(0,0,0,.55); border:2px solid rgba(255,255,255,.35);
+    border-radius:10px; overflow:hidden; }
+  #load-fill { height:100%; width:0%; background:linear-gradient(90deg,#ffe066,#ff9a3d); transition:width .2s; }
+  #load-text { margin-top:8px; font-size:14px; font-weight:700; color:#ffe9c9; text-shadow:0 2px 6px #000; }
   #controls-box { margin-top:22px; background:rgba(0,0,0,.5); border:2px solid rgba(255,255,255,.25);
     border-radius:16px; padding:14px 22px; font-size:14px; line-height:1.9; text-align:left; }
   #controls-box b { color:#ffd94a; }
@@ -168,10 +177,13 @@
 <div id="title">
   <h1>FISHING SURVIVAL</h1>
   <h2>🎣 Memancing santai di daratan pesisir — bersama kucing putihmu</h2>
-  <p class="tag">Cast your line from the dock at sunset, catch koi, catfish and rare fish,
-    earn coins, upgrade your rod — and when night falls, the legendary glowing fish appears.
-    Catch it, and you'll be the legend of the coast.</p>
-  <button id="start-btn">▶ &nbsp;START FISHING</button>
+  <p class="tag">Cast your line from the dock, catch koi, catfish and rare fish,
+    earn coins, upgrade your rod — and become the legend of the coast.</p>
+  <button id="start-btn" disabled>⏳ Memuat karakter…</button>
+  <div id="load-wrap">
+    <div id="load-bar"><div id="load-fill"></div></div>
+    <div id="load-text">Mengunduh Boy &amp; Annisa… 0%</div>
+  </div>
   <div id="controls-box">
     <b>WASD / Arrow keys</b> — walk (hold a key, he keeps walking) &nbsp;·&nbsp; <b>Shift</b> — run<br>
     <b>Space</b> — cast / reel in &nbsp;·&nbsp; <b>U</b> — shop &nbsp;·&nbsp; <b>T</b> — daytime info<br>
@@ -878,6 +890,26 @@ function keepCameraOut(p) {
    the dock until the GLB loads, then the GLB scene itself. */
 let catGroup = new THREE.Group();
 let catMixer = null, catAnims = {}, catHeadBone = null, catToeBones = [];
+/* ---- Download loading screen (Dell 2026-12-05, like MLBB / PUBG / AOV):
+   the two character GLBs must finish downloading BEFORE the player can
+   press START, so Boy & Annisa are already in the game when play begins
+   — no more late-appearing characters. The START button stays disabled
+   until both loads finish; the bar shows the real download progress
+   (GLTFLoader onProgress). Later, the intro drama video can play here
+   while the download runs. (Called only from async load callbacks, which
+   run after this whole module has evaluated, so the `let` flags below
+   are initialized by then.) */
+const loadFrac = { boy: 0, cat: 0 };
+function updateLoadUI() {
+  const pct = Math.round(((loadFrac.boy + loadFrac.cat) / 2) * 100);
+  const fill = $('load-fill'), txt = $('load-text'), btn = $('start-btn');
+  if (fill) fill.style.width = pct + '%';
+  const err = glbError || catError;
+  if (err) { if (txt) txt.textContent = 'Gagal memuat karakter — periksa koneksi lalu refresh halaman'; return; }
+  if (txt) txt.textContent = (glbLoaded && catLoaded) ? 'Karakter siap! 🎣' : 'Mengunduh Boy & Annisa… ' + pct + '%';
+  if (glbLoaded && catLoaded && btn) { btn.disabled = false; btn.innerHTML = '▶ &nbsp;START FISHING'; }
+}
+
 let catLoaded = false, catError = null, catMode = 'idle';
 const catHome = new THREE.Vector3(1.8, 1.2, 27);
 catGroup.position.copy(catHome);
@@ -927,6 +959,7 @@ scene.add(catGroup);
     catMixer = new THREE.AnimationMixer(catGroup);
     gltf.animations.forEach((clip) => { catAnims[clip.name] = catMixer.clipAction(clip); });
     catLoaded = true;
+    loadFrac.cat = 1; updateLoadUI();
     playCatAnim('idle');
     // Texture fallback, same story as the fisherman: the GLB's 4K base
     // color can fail to load through GLTFLoader blob URLs in
@@ -950,7 +983,7 @@ scene.add(catGroup);
       }
       if (fixed || catFallbackTries >= 20) clearInterval(catFallbackTimer);
     }, 1000);
-  }, undefined, (err) => { catError = String(err && err.message || err); });
+  }, (e) => { if (e.total > 0) { loadFrac.cat = e.loaded / e.total; updateLoadUI(); } }, (err) => { catError = String(err && err.message || err); updateLoadUI(); });
 }
 let catCurrentAnim = null;
 function playCatAnim(name) {
@@ -1266,6 +1299,7 @@ loader.load('./Meshy_AI_model_20261205_animate.glb', (gltf) => {
   mixer = new THREE.AnimationMixer(fisherman);
   gltf.animations.forEach((clip) => { anims[clip.name] = mixer.clipAction(clip); });
   glbLoaded = true;
+  loadFrac.boy = 1; updateLoadUI();
   playAnim('idle');
   // bones for the procedural idle pose, gloves and rod
   const findBone = (n) => { let r = null; fisherman.traverse((o) => { if (o.name === n) r = o; }); return r; };
@@ -1329,7 +1363,7 @@ loader.load('./Meshy_AI_model_20261205_animate.glb', (gltf) => {
     }
     if (fixed || fallbackTries >= 20) clearInterval(fallbackTimer);
   }, 1000);
-}, undefined, (err) => { glbError = String(err && err.message || err); });
+}, (e) => { if (e.total > 0) { loadFrac.boy = e.loaded / e.total; updateLoadUI(); } }, (err) => { glbError = String(err && err.message || err); updateLoadUI(); });
 
 let currentAnim = null;
 function playAnim(name, loop) {
@@ -2459,9 +2493,12 @@ async function autotest() {
   const ok = (name, cond, detail) => log.push((cond ? 'PASS ' : 'FAIL ') + name + (detail ? ' — ' + detail : ''));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   try {
-    $('start-btn').click();
-    // wait for both big GLBs (37 MB fisherman + 33 MB cat, slow on first load) — poll, don't guess
+    // wait for both big GLBs FIRST (the START button is disabled until the
+    // download finishes — Dell 2026-12-05, MLBB-style loading screen),
+    // then click START. (Clicking a disabled button does nothing, so the
+    // old click-first order would leave the game unstarted.)
     for (let i = 0; i < 100 && !(glbLoaded && window.__PULAU__.catLoaded); i++) await sleep(500);
+    $('start-btn').click();
     ok('glb loaded', glbLoaded, glbError || '');
     ok('anims present', ['Walking', 'Running', 'Fishing_Cast'].every((a) => anims[a]), Object.keys(anims).join(','));
     ok('head bone found (mixamorigHead)', !!window.__PULAU__.headBone, '');
