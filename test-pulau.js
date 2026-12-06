@@ -338,6 +338,27 @@ check('car wheels turn with distance driven and front wheels steer',
   html.includes('wheelAngle += (car.speed * dt) / WHEEL_R;') &&
   html.includes('w.spin.rotation.z = wheelAngle;') &&
   html.includes('if (w.isFront) w.steer.rotation.y = car.turn * 0.4;'));
+// ---- beachgoers (2026-12-05, Dell: crowded beach, sunbathing + chatting,
+// umbrellas, men AND women) ----
+// 14 procedural people (6 lying on towels, 4 standing chatting, 4 sitting
+// chatting), men and women mixed (women: long hair + swimsuit, men: short
+// hair + trunks + bare chest), 5 umbrellas, all solid, chatters idle-animate.
+check('beach crowd exists (14 people: 6 lying, 4 standing, 4 sitting, men + women)',
+  (html.match(/pose: 'lie'/g) || []).length === 6 &&
+  (html.match(/pose: 'stand'/g) || []).length === 4 &&
+  (html.match(/pose: 'sit'/g) || []).length === 4 &&
+  (html.match(/gender: 'f'/g) || []).length >= 6 &&
+  (html.match(/gender: 'm'/g) || []).length >= 6);
+check('beachgoers are procedural people (long hair for women, trunks for men) + umbrellas',
+  html.includes('function makeBeachgoer(o)') && html.includes('long hair down the back') &&
+  html.includes('function makeBeachUmbrella(x, z, color)') &&
+  (html.match(/makeBeachUmbrella\(/g) || []).length === 6); // 1 def + 5 calls
+check('beachgoers are solid and chatters idle-animate (bob, head tilt, gesture)',
+  html.includes("obstacles.push({ kind: 'circle', x: o.x, z: o.z, r: o.pose === 'lie' ? 0.9 : 0.45 });") &&
+  html.includes("obstacles.push({ kind: 'circle', x, z, r: 0.18 }); // the pole blocks walking") &&
+  html.includes('b.group.position.y = b.baseY + Math.sin(t * 1.6) * 0.02;') &&
+  html.includes('b.head.rotation.z = Math.sin(t * 1.1) * 0.12;') &&
+  html.includes('b.armR.rotation.x = -0.3 + Math.sin(t * 2.2) * 0.35;'));
 check('fishing gloves on hand bones (mitten-hand fix)', html.includes('gloveMat') && html.includes('mitten') && html.includes('mixamorigLeftHandMiddle4'));
 check('3D rod gripped in both hands while fishing', html.includes('rodGroup') && html.includes('rodLine') && html.includes("S.fishState === 'casting'"));
 check('autotest covers idle pose / ring zone / rod / cat / clock / camera',

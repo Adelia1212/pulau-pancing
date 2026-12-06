@@ -1637,6 +1637,126 @@ function lantern(x, z) {
 }
 lantern(-3, 945); lantern(3, 945); lantern(-20, 935); lantern(20, 935);
 
+// ---- Beachgoers (Dell, 2026-12-05): a crowded beach — people sunbathing,
+// chatting, with umbrellas, like a real beach. Men AND women (not all men),
+// stylised procedural people: Boy's GLB is the only male model, so the crowd
+// is built from primitives — women get long hair + swimsuit, men get short
+// hair + trunks + bare chest. They are SOLID (Dell's rule: no object may be
+// passed through) and they idle-animate: chatters bob, tilt their heads and
+// gesture; sunbathers lie still on their towels.
+const beachgoers = []; // { group, head, armR, pose, baseY, phase }
+function beachMat(color, rough = 0.85) { return new THREE.MeshStandardMaterial({ color, roughness: rough }); }
+function makeBeachgoer(o) {
+  const g = new THREE.Group();
+  const skin = beachMat(o.skin), suit = beachMat(o.suit), hairM = beachMat(o.hair, 0.7);
+  const isF = o.gender === 'f';
+  let head = null, armR = null;
+  // head group (tilts while talking) — same for every pose, repositioned below
+  const headG = new THREE.Group();
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), skin);
+  skull.position.y = 0.07; headG.add(skull);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(isF ? 0.13 : 0.125, 12, 8), hairM);
+  cap.scale.set(1, isF ? 0.75 : 0.65, 1); cap.position.set(0, 0.14, -0.01); headG.add(cap);
+  if (isF) { // long hair down the back
+    const back = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.22, 4, 8), hairM);
+    back.position.set(0, -0.08, -0.11); back.rotation.x = 0.15; headG.add(back);
+  }
+  head = headG;
+  // one arm (right) in its own group at the shoulder, so it can gesture
+  function arm(side) {
+    const ag = new THREE.Group();
+    ag.position.set(0.23 * side, 1.35, 0);
+    const a = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.55, 8), skin);
+    a.position.y = -0.275; ag.add(a);
+    ag.rotation.z = -0.1 * side;
+    return ag;
+  }
+  if (o.pose === 'stand') {
+    for (const s of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.75, 8), skin);
+      leg.position.set(0.09 * s, 0.375, 0); g.add(leg);
+    }
+    const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.18, 0.22, 10), suit);
+    hips.position.y = 0.85; g.add(hips);
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.28, 4, 10), isF ? suit : skin);
+    torso.position.y = 1.15; g.add(torso);
+    const aL = arm(-1), aR = arm(1); g.add(aL); g.add(aR); armR = aR;
+    headG.position.y = 1.48; g.add(headG);
+  } else if (o.pose === 'sit') {
+    for (const s of [-1, 1]) { // legs stretched forward on the sand
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.6, 8), skin);
+      leg.rotation.x = Math.PI / 2; leg.position.set(0.09 * s, 0.10, 0.32); g.add(leg);
+    }
+    const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.18, 0.2, 10), suit);
+    hips.position.y = 0.22; g.add(hips);
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.28, 4, 10), isF ? suit : skin);
+    torso.position.y = 0.62; g.add(torso);
+    const aL = arm(-1), aR = arm(1);
+    aL.position.y = 0.85; aR.position.y = 0.85; aL.rotation.x = -0.5; aR.rotation.x = -0.5;
+    g.add(aL); g.add(aR); armR = aR;
+    headG.position.y = 0.98; g.add(headG);
+  } else { // 'lie' — sunbathing on their back on a towel
+    const towel = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.03, 1.9), beachMat(o.towel, 0.95));
+    towel.position.set(0, 0.015, 0.1); g.add(towel);
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.85, 4, 10), isF ? suit : skin);
+    body.rotation.x = Math.PI / 2; body.position.set(0, 0.14, 0.1); g.add(body);
+    if (!isF) { // trunks at the hips
+      const trunks = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.1, 0.3), suit);
+      trunks.position.set(0, 0.16, 0.35); g.add(trunks);
+    }
+    for (const s of [-1, 1]) { // arms at the sides
+      const a = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.7, 8), skin);
+      a.rotation.x = Math.PI / 2; a.position.set(0.22 * s, 0.12, 0.1); g.add(a);
+    }
+    headG.position.set(0, 0.16, -0.62); g.add(headG);
+  }
+  const gy = groundHeight(o.x, o.z);
+  g.position.set(o.x, gy, o.z);
+  g.rotation.y = o.rot;
+  scene.add(g);
+  beachgoers.push({ group: g, head, armR, pose: o.pose, baseY: gy, phase: Math.random() * Math.PI * 2 });
+  // solid: you walk around people, not through them (Dell's rule)
+  obstacles.push({ kind: 'circle', x: o.x, z: o.z, r: o.pose === 'lie' ? 0.9 : 0.45 });
+}
+function makeBeachUmbrella(x, z, color) {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.2, 8), beachMat(0x8a6f4d, 0.6));
+  pole.position.y = 1.1; g.add(pole);
+  const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.4, 0.55, 12), beachMat(color, 0.7));
+  canopy.position.y = 2.3; g.add(canopy);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), beachMat(0xffffff, 0.5));
+  tip.position.y = 2.6; g.add(tip);
+  g.position.set(x, groundHeight(x, z), z);
+  scene.add(g);
+  obstacles.push({ kind: 'circle', x, z, r: 0.18 }); // the pole blocks walking; the canopy is overhead
+}
+// the crowd — 14 people: 6 sunbathing (lying), 4 standing and chatting,
+// 4 sitting and chatting; men and women mixed. Spots are on the sand clear
+// of the pier (x~0), the car park (10,925) and the spawn (0,938).
+const BEACHGOER_SPOTS = [
+  { pose: 'lie', gender: 'f', x: -28, z: 935, rot: 0.4, skin: 0xe8b88a, hair: 0x3a2a1a, suit: 0xff5a7a, towel: 0xffe066 },
+  { pose: 'lie', gender: 'm', x: -22, z: 942, rot: -0.6, skin: 0xc98d5f, hair: 0x1a1a1a, suit: 0x2e86ff, towel: 0x7bed9f },
+  { pose: 'lie', gender: 'f', x: -34, z: 940, rot: 1.2, skin: 0xf0c8a0, hair: 0x8a5a2a, suit: 0x9b59b6, towel: 0x70a1ff },
+  { pose: 'lie', gender: 'm', x: 24, z: 938, rot: 2.2, skin: 0x8a5a3a, hair: 0x2a1a0a, suit: 0x00cec9, towel: 0xff6b81 },
+  { pose: 'lie', gender: 'f', x: 30, z: 945, rot: -1.8, skin: 0xe8b88a, hair: 0x1a1a1a, suit: 0xffd32a, towel: 0xa55eea },
+  { pose: 'lie', gender: 'm', x: 18, z: 948, rot: 0.9, skin: 0xd4a373, hair: 0x5a3a1a, suit: 0x6c5ce7, towel: 0x00d2d3 },
+  { pose: 'stand', gender: 'f', x: 16, z: 932, rot: 1.2, skin: 0xf0c8a0, hair: 0x6b4226, suit: 0xe84393 },
+  { pose: 'stand', gender: 'm', x: 18, z: 934, rot: -1.8, skin: 0xc98d5f, hair: 0x1a1a1a, suit: 0x0984e3 },
+  { pose: 'stand', gender: 'm', x: -16, z: 950, rot: 0.8, skin: 0x8a5a3a, hair: 0x2a1a0a, suit: 0x00b894 },
+  { pose: 'stand', gender: 'f', x: -14, z: 948, rot: -2.2, skin: 0xe8b88a, hair: 0x3a2a1a, suit: 0xfd79a8 },
+  { pose: 'sit', gender: 'f', x: 28, z: 932, rot: 1.5, skin: 0xf0c8a0, hair: 0x1a1a1a, suit: 0x6c5ce7 },
+  { pose: 'sit', gender: 'm', x: 30, z: 934, rot: -1.5, skin: 0xd4a373, hair: 0x5a3a1a, suit: 0xe17055 },
+  { pose: 'sit', gender: 'm', x: -38, z: 948, rot: 0.5, skin: 0xc98d5f, hair: 0x1a1a1a, suit: 0x00cec9 },
+  { pose: 'sit', gender: 'f', x: -36, z: 946, rot: -2.5, skin: 0xe8b88a, hair: 0x8a5a2a, suit: 0xff7675 },
+];
+BEACHGOER_SPOTS.forEach(makeBeachgoer);
+// umbrellas — 3 shading sunbathers, 2 shading the chatting groups
+makeBeachUmbrella(-27, 934, 0xff4757);
+makeBeachUmbrella(25, 937, 0x2e86ff);
+makeBeachUmbrella(-33, 939, 0xffa502);
+makeBeachUmbrella(17, 933, 0xff6b81);
+makeBeachUmbrella(-15, 949, 0x7bed9f);
+
 /* ---- Pier (main fishing spot) — ChatGPT island (Dell 2026-12-05) ----
    The beach at the south shore slopes down to the sea, so the pier is
    LONG: it starts on the beach where the ground is exactly deck height
@@ -4007,6 +4127,15 @@ function animate() {
       // plus the paw offset, or half her body sinks into the ground
       catGroup.position.y = groundY(catGroup.position.x, catGroup.position.z) + catPawOffset;
       } // end else (not on the boat)
+    }
+    // beachgoers idle: chatters bob, tilt their heads and gesture as if
+    // talking; sunbathers lie still (they are sunbathing)
+    for (const b of beachgoers) {
+      if (b.pose === 'lie') continue;
+      const t = elapsed + b.phase;
+      b.group.position.y = b.baseY + Math.sin(t * 1.6) * 0.02;
+      if (b.head) b.head.rotation.z = Math.sin(t * 1.1) * 0.12;
+      if (b.armR) b.armR.rotation.x = -0.3 + Math.sin(t * 2.2) * 0.35;
     }
     // swimming fish
     swimFish.forEach((f) => {
