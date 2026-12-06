@@ -438,6 +438,46 @@ const car = {
 };
 const CAR_SCALE = 2.3; // the Meshy truck is 1.9 m long; scale to ~4.4 m (a real pickup)
 let carGroup = null, carGLB = null;
+// Spinning wheels (Dell, 2026-12-05): the Meshy car is one static mesh, so
+// its wheels never turned. Four procedural wheels (tire + hub + 5 spokes, so
+// the spin is visible) sit OVER the model's own wheels at the positions
+// measured from the GLB vertices — front x -0.667, rear x +0.455, centre
+// y -0.304, z ±0.276, radius ~0.19 (all ×CAR_SCALE in carGroup space). The
+// original wheels hide inside them. The front wheels also steer with A/D.
+const WHEEL_R = 0.46; // wheel radius in carGroup space (0.19 model × 2.3, slightly larger to cover the original)
+const carWheels = []; // { spin, steer, isFront } — spin turns around the axle, steer pivots the front wheels
+let wheelAngle = 0; // grows with distance driven (angle = distance / radius)
+function makeCarWheel(x, y, z, isFront) {
+  const steer = new THREE.Group(); // front wheels pivot here to steer
+  steer.position.set(x, y, z);
+  const spin = new THREE.Group(); // this group turns around the axle (local Z)
+  steer.add(spin);
+  const tire = new THREE.Mesh(
+    new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.36, 24),
+    new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.9 })
+  );
+  tire.rotation.x = Math.PI / 2; // cylinder axis Y -> Z (the axle)
+  spin.add(tire);
+  const hub = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.24, 0.24, 0.38, 16),
+    new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 0.4, metalness: 0.6 })
+  );
+  hub.rotation.x = Math.PI / 2;
+  spin.add(hub);
+  // 5 spokes on each face so the spin is visible (a plain cylinder looks
+  // identical when it turns)
+  const spokeMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.6 });
+  for (const sz of [-1, 1]) {
+    for (let i = 0; i < 5; i++) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.08, 0.02), spokeMat);
+      spoke.position.z = sz * 0.20;
+      spoke.rotation.z = (i / 5) * Math.PI * 2;
+      spin.add(spoke);
+    }
+  }
+  carGroup.add(steer);
+  carWheels.push({ spin, steer, isFront });
+}
 function loadCar() {
   if (carGLB || loadCar.started) return;
   loadCar.started = true;
@@ -462,6 +502,11 @@ function loadCar() {
     carGroup.position.set(car.x, groundHeight(car.x, car.z) + 0.5 * CAR_SCALE, car.z);
     carGroup.rotation.y = car.heading + Math.PI / 2;
     scene.add(carGroup);
+    // spinning wheels over the model's own (front = cab end, local -X)
+    makeCarWheel(-1.534, -0.699, -0.635, true);
+    makeCarWheel(-1.534, -0.699, 0.635, true);
+    makeCarWheel(1.047, -0.699, -0.635, false);
+    makeCarWheel(1.047, -0.699, 0.635, false);
     carGLB = c;
   }, undefined, () => { /* the car stays unloaded on failure — drive later */ });
 }
@@ -3887,6 +3932,12 @@ function animate() {
     }
     // the car's solid obstacle follows it (so nobody walks through the truck)
     carObstacle.x = car.x; carObstacle.z = car.z;
+    // the wheels turn with the distance driven (and the front ones steer)
+    wheelAngle += (car.speed * dt) / WHEEL_R;
+    for (const w of carWheels) {
+      w.spin.rotation.z = wheelAngle;
+      if (w.isFront) w.steer.rotation.y = car.turn * 0.4;
+    }
     // dragonflies flutter near the water; mist drifts low over the sea
     dragonflies.forEach((d) => {
       const u = d.userData;

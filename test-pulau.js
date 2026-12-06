@@ -324,6 +324,20 @@ check('no climbing cliffs (step up over 1.5 m is a wall, go around)',
   html.includes('if (groundY(x, z) - S.pos.y > 1.5) return false;'));
 check('car cannot drive up cliffs either (step up over 2 m is a wall)',
   html.includes('if (groundHeight(x, z) - groundHeight(car.x, car.z) > 2) return false;'));
+// ---- spinning wheels (2026-12-05, Dell: "roda mobil juga ga muter") ----
+// The Meshy car is one static mesh, so its wheels never turned. Four
+// procedural wheels (tire + hub + 5 spokes, so the spin is visible) sit over
+// the model's own wheels at the GLB-measured positions; they turn with the
+// distance driven and the front ones steer with A/D.
+check('car wheels spin (procedural tire + hub + spokes over the model wheels)',
+  html.includes('const WHEEL_R = 0.46;') && html.includes('function makeCarWheel(x, y, z, isFront)') &&
+  html.includes('new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.36, 24)') &&
+  html.includes('makeCarWheel(-1.534, -0.699, -0.635, true);') &&
+  html.includes('makeCarWheel(1.047, -0.699, 0.635, false);'));
+check('car wheels turn with distance driven and front wheels steer',
+  html.includes('wheelAngle += (car.speed * dt) / WHEEL_R;') &&
+  html.includes('w.spin.rotation.z = wheelAngle;') &&
+  html.includes('if (w.isFront) w.steer.rotation.y = car.turn * 0.4;'));
 check('fishing gloves on hand bones (mitten-hand fix)', html.includes('gloveMat') && html.includes('mitten') && html.includes('mixamorigLeftHandMiddle4'));
 check('3D rod gripped in both hands while fishing', html.includes('rodGroup') && html.includes('rodLine') && html.includes("S.fishState === 'casting'"));
 check('autotest covers idle pose / ring zone / rod / cat / clock / camera',
