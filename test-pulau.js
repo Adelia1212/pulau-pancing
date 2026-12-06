@@ -812,6 +812,12 @@ check('city UI has a CITY button + panel and spends S.coins on upgrades',
   html.includes("openButton.textContent = '🏙️ CITY';") && html.includes("panel.id = 'city-panel';") && html.includes('S.coins -= cost;'));
 check('city save/load clamps levels to 1..30 and persists to localStorage',
   html.includes('Math.max(1, Math.min(\n          CITY_CONFIG.maxLevel,') && html.includes("localStorage.setItem(\n      CITY_CONFIG.storageKey,"));
+check('TEST ONLY block (remove after testing): +100.000 coins button + finish-all-upgrades button in the city panel',
+  html.includes('TEST ONLY — HAPUS SETELAH SELESAI TES') &&
+  html.includes('function cityTestGiveCoins()') && html.includes('S.coins += 100000;') &&
+  html.includes('function cityTestFinishAll()') && html.includes('cityUpdate(0);') &&
+  html.includes("coinBtn.textContent = '🪙 +100.000 Coins (TEST)';") &&
+  html.includes("fastBtn.textContent = '⚡ Selesaikan Semua Upgrade (TEST)';"));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

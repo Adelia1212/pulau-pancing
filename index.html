@@ -3555,6 +3555,48 @@ renderShop();
 
 // Aktifkan sistem City setelah state game (S) tersedia.
 cityInit();
+
+// ============================================================
+// TEST ONLY — HAPUS SETELAH SELESAI TES (Dell, 2026-12-05)
+// Tombol tes di panel kota: beri coins + selesaikan upgrade instan,
+// supaya Dell bisa mengetes upgrade bangunan tanpa menunggu 6 jam.
+// Hapus seluruh blok ini setelah tes selesai.
+// ============================================================
+function cityTestGiveCoins() {
+  S.coins += 100000;
+  cityRefreshUI();
+  citySetStatus('TEST: +100.000 coins');
+}
+function cityTestFinishAll() {
+  const now = Date.now();
+  if (citySave.city.finishAt > 0) citySave.city.finishAt = now;
+  for (const b of Object.values(citySave.buildings)) {
+    if (b.finishAt > 0) b.finishAt = now;
+  }
+  cityUpdate(0); // selesaikan sekarang juga (naik level + rebuild model)
+  citySetStatus('TEST: semua upgrade diselesaikan');
+}
+{
+  // Panel kota sudah dibuat oleh cityInit() di atas, jadi tombol
+  // TEST bisa langsung ditempel di bawah tombol Close.
+  const panel = document.getElementById('city-panel');
+  if (panel) {
+    const hr = document.createElement('hr');
+    panel.appendChild(hr);
+    const title = document.createElement('p');
+    title.innerHTML = '<b>TEST ONLY — hapus setelah tes</b>';
+    panel.appendChild(title);
+    const coinBtn = document.createElement('button');
+    coinBtn.textContent = '🪙 +100.000 Coins (TEST)';
+    coinBtn.addEventListener('click', cityTestGiveCoins);
+    panel.appendChild(coinBtn);
+    const fastBtn = document.createElement('button');
+    fastBtn.textContent = '⚡ Selesaikan Semua Upgrade (TEST)';
+    fastBtn.addEventListener('click', cityTestFinishAll);
+    panel.appendChild(fastBtn);
+  }
+}
+
 /* ================================================================
    Main loop
    ================================================================ */
