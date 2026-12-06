@@ -167,6 +167,8 @@
     color:#4a2400; font-size:16px; font-weight:900; border:3px solid #fff3c4; pointer-events:auto; }
   #touch-boat { width:64px; height:64px; border-radius:50%; background:linear-gradient(180deg,#7fd4ff,#2a6ab8);
     color:#fff; font-size:13px; font-weight:900; border:3px solid #d6ecff; pointer-events:auto; align-self:center; margin-left:8px; }
+  #touch-car { width:64px; height:64px; border-radius:50%; background:linear-gradient(180deg,#9be27d,#2f7d32);
+    color:#fff; font-size:13px; font-weight:900; border:3px solid #d6f5c4; pointer-events:auto; align-self:center; margin-left:8px; }
   @media (pointer:coarse) { #touch { display:block; } #hint { display:none; } }
 </style>
 <script type="importmap">
@@ -271,6 +273,7 @@
     </div>
     <button id="touch-cast">🎣<br>CAST</button>
     <button id="touch-boat">⛵<br>BOAT</button>
+    <button id="touch-car">🚗<br>CAR</button>
   </div>
 </div>
 
@@ -296,6 +299,7 @@ const CFG = {
   walkSpeed: 6.5,
   runSpeed: 11,
   boatMaxSpeed: 8, boatReverseSpeed: 2.5, boatTurnRate: 0.55, // rideable boat (Dell 2026-12-05): faster than walking, slower than running
+  carMaxSpeed: 18, carReverseSpeed: 5, carTurnRate: 0.6, // rideable car (Dell 2026-12-05): the 900 m city<->sea trip in ~50 s
   dayLengthSec: 240, // (unused now — the clock is frozen, see updateSky)
   startTime: 0.40, // PERMANENT DAYTIME — Dell 2026-12-05: no night, day
   // forever. The sea only read blue in daylight; from afternoon to night
@@ -405,7 +409,7 @@ const S = {
   camDodge: 0, // smoothed yaw dodge when the view is blocked (camera NEVER auto-zooms — see camera section below)
   camLift: 0, // smoothed lift (0..1) when no yaw dodge clears the view — last resort, still never pulls in
   camDist: CAM_DIST_DEFAULT, camDistTarget: CAM_DIST_DEFAULT, // camera zoom (m) + the smoothed target it lerps toward
-  moving: false, running: false, onBoat: false, // on the rideable boat (Dell 2026-12-05)
+  moving: false, running: false, onBoat: false, onCar: false, // on the rideable boat / car (Dell 2026-12-05)
   errors: []
 };
 try { S.bestCatch = JSON.parse(localStorage.getItem('pulau-best') || 'null'); } catch (e) { S.bestCatch = null; }
@@ -422,6 +426,42 @@ const boat = {
 };
 // the boat itself is the fishing spot at sea (not in SPOTS — it moves)
 const boatSpot = { id: 'boat', name: 'Boat', pos: new THREE.Vector3(PIER.moorX, -1.5, PIER.moorZ), radius: 99, locked: false, mult: 1 };
+
+// Rideable car (Dell, 2026-12-05): the Meshy pickup truck is parked on the
+// beach near the pier — board it (E / 🚗 button) and drive between the city
+// and the sea. Car-style: W = throttle, S = brake/reverse, A/D = steer.
+// The car only moves while the line is NOT out (fishState idle) — you park
+// to fish. Get off anywhere on land (no mooring — it's a car, not a boat).
+const car = {
+  x: 10, z: 925, heading: Math.PI, speed: 0, turn: 0,
+  homeX: 10, homeZ: 925,
+};
+const CAR_SCALE = 2.3; // the Meshy truck is 1.9 m long; scale to ~4.4 m (a real pickup)
+let carGroup = null, carGLB = null;
+function loadCar() {
+  if (carGLB || loadCar.started) return;
+  loadCar.started = true;
+  new GLTFLoader().load('./car-pickup-2k.glb', (gltf) => {
+    const c = gltf.scene;
+    // Recentre + scale: the model is 1.9 m long (along X), 1.0 m tall,
+    // centred at the origin. Centre it on the group origin and scale it to
+    // ~4.4 m long, then the group carries the position and heading
+    // (rotation.y = heading - PI/2, like the boat, so the model's X length
+    // lies along the driving direction).
+    const box = new THREE.Box3().setFromObject(c);
+    const center = box.getCenter(new THREE.Vector3());
+    c.position.sub(center);
+    c.scale.setScalar(CAR_SCALE);
+    carGroup = new THREE.Group();
+    carGroup.add(c);
+    // wheels touch the ground: the model is 1.0 m tall (half 0.5), so the
+    // group sits half a scaled height above the terrain
+    carGroup.position.set(car.x, groundHeight(car.x, car.z) + 0.5 * CAR_SCALE, car.z);
+    carGroup.rotation.y = car.heading - Math.PI / 2;
+    scene.add(carGroup);
+    carGLB = c;
+  }, undefined, () => { /* the car stays unloaded on failure — drive later */ });
+}
 
 window.addEventListener('error', (e) => { S.errors.push(String(e.message || e.error)); });
 
@@ -1704,7 +1744,7 @@ function updateLoadUI() {
   const err = glbError || catError;
   if (err) { if (txt) txt.textContent = 'Gagal memuat karakter — periksa koneksi lalu refresh halaman'; return; }
   if (txt) txt.textContent = (glbLoaded && catLoaded) ? 'Karakter siap! 🎣' : 'Mengunduh Boy & Annisa… ' + pct + '%';
-  if (glbLoaded && catLoaded && btn) { btn.disabled = false; btn.innerHTML = '▶ &nbsp;START FISHING'; loadLegendaryFish(); }
+  if (glbLoaded && catLoaded && btn) { btn.disabled = false; btn.innerHTML = '▶ &nbsp;START FISHING'; loadLegendaryFish(); loadCar(); }
 }
 
 let catLoaded = false, catError = null, catMode = 'idle';
@@ -2861,6 +2901,51 @@ function disembarkBoat() {
   if (fisherman) { fisherman.position.copy(S.pos); fisherman.rotation.y = 0; playAnim('idle'); }
   toast('Turun dari perahu. ⛵');
 }
+// ---- Rideable car (Dell, 2026-12-05) ----
+function carCanGo(x, z) {
+  // stay on land (not the sea, not the pier), clear of solid obstacles
+  if (groundHeight(x, z) <= -2.2) return false; // the sea
+  if (Math.abs(x) <= 2.2 && z >= PIER.z0 - 0.5 && z <= DOCK_EDGE_Z) return false; // the pier (too narrow for a car)
+  if (obstacleAt(x, z)) return false; // trees, rocks, hut, poles
+  return true;
+}
+function nearCar() {
+  return Math.hypot(S.pos.x - car.x, S.pos.z - car.z) < 6;
+}
+function carBedY() {
+  // Boy stands in the truck bed: the bed floor is at the model's vertical
+  // centre (local y 0) once recentred, so it sits half a scaled height
+  // above the terrain
+  return groundHeight(car.x, car.z) + 0.5 * CAR_SCALE;
+}
+function boardCar() {
+  if (S.onCar || !S.started || S.paused) return;
+  if (S.fishState !== 'idle') { toast('Tarik dulu ikannya sebelum naik mobil! 🎣'); return; }
+  if (!nearCar()) { toast('Jalan ke mobil di pantai dulu! 🚗'); return; }
+  S.onCar = true;
+  car.speed = 0; car.turn = 0;
+  // Boy stands in the truck bed (1.15 m behind the centre — the rear of
+  // the pickup), Annisa rides next to him
+  const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
+  S.pos.set(car.x - fx * 1.15, carBedY(), car.z - fz * 1.15);
+  S.heading = car.heading;
+  if (fisherman) { fisherman.position.copy(S.pos); fisherman.rotation.y = car.heading; playAnim('idle'); }
+  toast('Naik mobil! 🚗 W gas, S rem/mundur, A/D belok — E turun di mana aja');
+  say('Ayo, Annisa! Kita ke kota!', 'fisherman');
+}
+function disembarkCar() {
+  if (!S.onCar) return;
+  if (S.fishState !== 'idle') { toast('Tarik dulu ikannya sebelum turun! 🎣'); return; }
+  S.onCar = false;
+  car.speed = 0; car.turn = 0;
+  // step off to the right of the car, on the ground
+  const rx = Math.cos(car.heading), rz = -Math.sin(car.heading);
+  const dx = car.x + rx * 2.5, dz = car.z + rz * 2.5;
+  S.pos.set(dx, groundY(dx, dz), dz);
+  S.heading = car.heading;
+  if (fisherman) { fisherman.position.copy(S.pos); fisherman.rotation.y = car.heading; playAnim('idle'); }
+  toast('Turun dari mobil. 🚗');
+}
 function updateMovement(dt) {
   // --- camera dodge (computed FIRST: movement shares the effective yaw) ---
   // Try yaw offsets around the player's camYaw, smallest first; the first
@@ -2936,6 +3021,31 @@ function updateMovement(dt) {
     }
     boatSpot.pos.set(boat.x, boatDeckY(), boat.z);
     if (S.fishState === 'idle') $('hint').textContent = '⛵ W gas · S rem/mundur · A/D belok — E turun di dermaga';
+  } else if (S.onCar) {
+    // --- driving the car (Dell 2026-12-05): car-style, W = throttle,
+    // S = brake/reverse, A/D = steer. The car only moves while the line
+    // is NOT out (fishState idle) — you park to fish. A (left) turns
+    // left (heading up), D (right) turns right (heading down).
+    const canDrive = S.fishState === 'idle';
+    const throttle = canDrive ? iz : 0;
+    const steer = canDrive ? ix : 0;
+    car.turn = steer;
+    car.heading -= steer * CFG.carTurnRate * dt;
+    const targetSpeed = throttle > 0 ? CFG.carMaxSpeed : throttle < 0 ? -CFG.carReverseSpeed : 0;
+    car.speed += (targetSpeed - car.speed) * Math.min(1, dt * 1.5);
+    const nx = car.x + Math.sin(car.heading) * car.speed * dt;
+    const nz = car.z + Math.cos(car.heading) * car.speed * dt;
+    if (carCanGo(nx, nz)) { car.x = nx; car.z = nz; }
+    else car.speed *= 0.5; // bumped into a tree / a rock / the shore
+    // Boy rides in the truck bed, Annisa next to him
+    const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
+    S.pos.set(car.x - fx * 1.15, carBedY(), car.z - fz * 1.15);
+    S.heading = car.heading;
+    if (fisherman) {
+      fisherman.position.copy(S.pos);
+      if (S.fishState === 'idle') { fisherman.rotation.y = car.heading; playAnim('idle'); }
+    }
+    if (S.fishState === 'idle') $('hint').textContent = '🚗 W gas · S rem/mundur · A/D belok — E turun di mana aja';
   } else if (S.moving && S.fishState === 'idle') {
     const speed = (S.running ? CFG.runSpeed : CFG.walkSpeed) * dt;
     const ox = S.pos.x, oz = S.pos.z;
@@ -3447,7 +3557,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'm') toggleMute();
   if (k === 'escape' || k === 'p') togglePause();
   if (k === 't') { toast('Always daytime now — no night in this game 🌞'); }
-  if (k === 'e') { if (S.onBoat) disembarkBoat(); else boardBoat(); } // rideable boat (Dell 2026-12-05)
+  if (k === 'e') { if (S.onBoat) disembarkBoat(); else if (S.onCar) disembarkCar(); else if (nearBoat()) boardBoat(); else if (nearCar()) boardCar(); } // rideable boat + car (Dell 2026-12-05)
   if (k === '+' || k === '=') setCamDist(S.camDistTarget - 1.5); // zoom in
   if (k === '-') setCamDist(S.camDistTarget + 1.5); // zoom out
 });
@@ -3542,6 +3652,7 @@ $('touch-cast').addEventListener('touchstart', (e) => { e.preventDefault(); S.re
 $('touch-cast').addEventListener('touchend', (e) => { e.preventDefault(); S.reelHeld = false; }, { passive: false });
 $('touch-cast').addEventListener('touchcancel', () => { S.reelHeld = false; });
 $('touch-boat').addEventListener('touchstart', (e) => { e.preventDefault(); if (S.onBoat) disembarkBoat(); else boardBoat(); }, { passive: false }); // rideable boat (Dell 2026-12-05)
+$('touch-car').addEventListener('touchstart', (e) => { e.preventDefault(); if (S.onCar) disembarkCar(); else boardCar(); }, { passive: false }); // rideable car (Dell 2026-12-05)
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -3620,7 +3731,7 @@ function animate() {
     // poseBlend ramps 0..1 so the arms lower/raise smoothly on transitions;
     // the blend is re-applied after mixer.update() every frame, so it
     // always wins over the fading clip underneath.
-    const idleTarget = (S.fishState === 'idle' && (!S.moving || S.onBoat)) ? 1 : 0; // on the boat he stands still while the BOAT moves (arms down, never T-pose)
+    const idleTarget = (S.fishState === 'idle' && (!S.moving || S.onBoat || S.onCar)) ? 1 : 0; // on the boat/car he stands still while the VEHICLE moves (arms down, never T-pose)
     poseBlend += (idleTarget - poseBlend) * Math.min(1, dt * 5);
     if (poseBlend > 0.002 && fisherman) {
       for (const key of Object.keys(IDLE_POSE)) {
@@ -3726,6 +3837,12 @@ function animate() {
       distantBoat.rotation.z = Math.sin(elapsed * 0.7) * 0.02 - (S.onBoat ? boat.turn * 0.05 : 0);
     }
     moorRing.position.y = -2.0 + waveHeight(PIER.moorX, PIER.moorZ) * 0.5;
+    // the car: follows the terrain, heading + lean from driving
+    if (carGroup) {
+      carGroup.position.set(car.x, groundHeight(car.x, car.z) + 0.5 * CAR_SCALE, car.z);
+      carGroup.rotation.y = car.heading - Math.PI / 2;
+      carGroup.rotation.z = -(S.onCar ? car.turn * 0.03 : 0); // lean into turns
+    }
     // dragonflies flutter near the water; mist drifts low over the sea
     dragonflies.forEach((d) => {
       const u = d.userData;
@@ -3747,6 +3864,14 @@ function animate() {
         const rx = Math.cos(boat.heading), rz = -Math.sin(boat.heading);
         catGroup.position.set(boat.x + fx * 2.2 + rx * 0.55, boatDeckY(), boat.z + fz * 2.2 + rz * 0.55);
         catGroup.rotation.y = boat.heading;
+        playCatAnim('idle');
+      } else if (S.onCar) {
+        // Annisa rides in the truck bed next to Boy (1.15 m behind the
+        // centre, 0.55 m to his right)
+        const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
+        const rx = Math.cos(car.heading), rz = -Math.sin(car.heading);
+        catGroup.position.set(car.x - fx * 1.15 + rx * 0.55, carBedY(), car.z - fz * 1.15 + rz * 0.55);
+        catGroup.rotation.y = car.heading;
         playCatAnim('idle');
       } else {
       const dx = S.pos.x - catGroup.position.x, dz = S.pos.z - catGroup.position.z;
@@ -3931,6 +4056,7 @@ function animate() {
     $('cast-prompt').classList.toggle('hidden', !inZone);
     if (S.fishState === 'idle' && !S.currentSpot) {
       if (!S.onBoat && nearBoat()) $('hint').textContent = '⛵ Press E to board the boat — sail out to sea and fish!';
+      else if (!S.onCar && nearCar()) $('hint').textContent = '🚗 Press E to drive the car — city to sea!';
       else {
       let best = null, bestD = Infinity;
       for (const sp of SPOTS) {
@@ -3974,6 +4100,8 @@ window.__PULAU__ = { S, CFG, say, setCamDist, get fisherman() { return fisherman
   },
   // rideable boat state (Dell 2026-12-05)
   get boat() { return { x: boat.x, z: boat.z, heading: boat.heading, speed: boat.speed, onBoat: S.onBoat }; },
+  // rideable car state (Dell 2026-12-05)
+  get car() { return { x: car.x, z: car.z, heading: car.heading, speed: car.speed, onCar: S.onCar, loaded: !!carGLB }; },
   // left upper-arm world direction (shoulder -> elbow): y < -0.7 means the
   // arm hangs down (idle pose working); y ~ 0 means T-pose
   armDir() {

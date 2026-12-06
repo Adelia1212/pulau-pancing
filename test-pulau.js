@@ -197,7 +197,7 @@ check('boat: moored beside the pier end in deep water (moorX 6, moorZ 982)',
 check('boat: CFG speeds (max 8, reverse 2.5, turn 0.55)',
   html.includes('boatMaxSpeed: 8') && html.includes('boatReverseSpeed: 2.5') && html.includes('boatTurnRate: 0.55'));
 check('boat: board/disembark on E key + touch BOAT button',
-  html.includes("if (k === 'e') { if (S.onBoat) disembarkBoat(); else boardBoat(); }") &&
+  html.includes("if (k === 'e') { if (S.onBoat) disembarkBoat(); else if (S.onCar) disembarkCar(); else if (nearBoat()) boardBoat(); else if (nearCar()) boardCar(); }") &&
   html.includes("id=\"touch-boat\"") && html.includes("$('touch-boat').addEventListener('touchstart'"));
 check('boat: board only near the boat and only with the line in (idle)',
   html.includes('function nearBoat()') && html.includes('Math.hypot(S.pos.x - boat.x, S.pos.z - boat.z) < 9') &&
@@ -221,7 +221,7 @@ check('boat: get off only at the mooring (sail back to the pier first)',
 check('boat: Annisa rides on the deck with Boy (cat onBoat branch)',
   html.includes('if (S.onBoat) {') && html.includes('catGroup.position.set(boat.x + fx * 2.2 + rx * 0.55'));
 check('boat: idle pose applies while sailing (he stands, the boat moves — never T-pose)',
-  html.includes("(!S.moving || S.onBoat)"));
+  html.includes("(!S.moving || S.onBoat"));
 check('boat: wake ripple at the stern while moving',
   html.includes('spawnRipple(boat.x - Math.sin(boat.heading) * 2.5'));
 check('boat: mooring ring marks home so the player finds the way back',
@@ -237,6 +237,51 @@ check('boat: metal is not mirror-black in this game (no env map, metalness 0.3)'
 check('autotest covers the boat (board, sail, fish from the boat, get off)',
   html.includes('boat: board at the pier') && html.includes('boat: sails south with W') &&
   html.includes('boat: the boat is the fishing spot at sea') && html.includes('boat: get off at the pier'));
+// ---- rideable car (2026-12-05, Dell: drive between the city and the sea) ----
+// The Meshy pickup truck (car-pickup-2k.glb, 18.9 MB, 187k faces — the 156 MB
+// 4K original optimized with gltf-transform weld+simplify 0.05+resize 2048)
+// is parked on the beach near the pier. Board it (E / 🚗 button), drive
+// car-style (W throttle, S reverse, A/D steer) on LAND between the city and
+// the sea, get off anywhere on land (no mooring — it's a car, not a boat).
+check('car: Meshy pickup GLB loads in the background once the characters are in',
+  html.includes('function loadCar()') && html.includes("new GLTFLoader().load('./car-pickup-2k.glb'") &&
+  html.includes("loadLegendaryFish(); loadCar();"));
+check('car: parked on the beach near the pier, facing the city (x 10, z 925, heading PI)',
+  html.includes('x: 10, z: 925, heading: Math.PI') && html.includes('homeX: 10, homeZ: 925'));
+check('car: scaled to a real pickup (~4.4 m) and centred on its group',
+  html.includes('CAR_SCALE = 2.3') && html.includes('c.scale.setScalar(CAR_SCALE)') &&
+  html.includes('c.position.sub(center)'));
+check('car: CFG speeds (max 18, reverse 5, turn 0.6) — the 900 m trip in ~50 s',
+  html.includes('carMaxSpeed: 18') && html.includes('carReverseSpeed: 5') && html.includes('carTurnRate: 0.6'));
+check('car: board/disembark on E key + touch CAR button',
+  html.includes("else if (nearCar()) boardCar();") &&
+  html.includes("id=\"touch-car\"") && html.includes("$('touch-car').addEventListener('touchstart'"));
+check('car: board only near the car and only with the line in (idle)',
+  html.includes('function nearCar()') && html.includes('Math.hypot(S.pos.x - car.x, S.pos.z - car.z) < 6') &&
+  html.includes("if (S.fishState !== 'idle') { toast('Tarik dulu ikannya sebelum naik mobil!"));
+check('car: car-style driving (W throttle, S reverse, A/D steer, heading -= ix*turn)',
+  html.includes("const canDrive = S.fishState === 'idle'") && html.includes('const throttle = canDrive ? iz : 0') &&
+  html.includes('const steer = canDrive ? ix : 0') &&
+  html.includes('car.heading -= steer * CFG.carTurnRate * dt') &&
+  html.includes('car.speed += (targetSpeed - car.speed) * Math.min(1, dt * 1.5)'));
+check('car: only drives while the line is NOT out (park to fish)',
+  html.includes("const canDrive = S.fishState === 'idle'"));
+check('car: blocked by the sea / the pier / solid obstacles (trees, rocks, hut, poles)',
+  html.includes('function carCanGo(x, z)') && html.includes('groundHeight(x, z) <= -2.2') &&
+  html.includes('Math.abs(x) <= 2.2 && z >= PIER.z0 - 0.5') && html.includes('if (obstacleAt(x, z)) return false;'));
+check('car: get off anywhere on land (no mooring — steps off to the right of the car)',
+  html.includes('function disembarkCar()') && html.includes('const rx = Math.cos(car.heading)') &&
+  html.includes('S.pos.set(dx, groundY(dx, dz), dz);') && !html.includes('car.homeX, car.homeZ) > 10'));
+check('car: Boy rides in the truck bed, Annisa next to him (cat onCar branch)',
+  html.includes('} else if (S.onCar) {') && html.includes('catGroup.position.set(car.x - fx * 1.15 + rx * 0.55') &&
+  html.includes('S.pos.set(car.x - fx * 1.15, carBedY(), car.z - fz * 1.15);'));
+check('car: idle pose applies while driving (he stands in the bed, the car moves — never T-pose)',
+  html.includes("(!S.moving || S.onBoat || S.onCar)"));
+check('car: visual follows the terrain + heading and leans into turns',
+  html.includes('if (carGroup) {') && html.includes('carGroup.position.set(car.x, groundHeight(car.x, car.z) + 0.5 * CAR_SCALE, car.z);') &&
+  html.includes('carGroup.rotation.y = car.heading - Math.PI / 2'));
+check('car: wheels touch the ground (group sits half a scaled height above the terrain)',
+  html.includes('groundHeight(car.x, car.z) + 0.5 * CAR_SCALE'));
 check('fishing gloves on hand bones (mitten-hand fix)', html.includes('gloveMat') && html.includes('mitten') && html.includes('mixamorigLeftHandMiddle4'));
 check('3D rod gripped in both hands while fishing', html.includes('rodGroup') && html.includes('rodLine') && html.includes("S.fishState === 'casting'"));
 check('autotest covers idle pose / ring zone / rod / cat / clock / camera',
@@ -733,7 +778,7 @@ check('legendary fish is the real Meshy 3D model (ikan-cahaya-2k.glb) in the sho
 check('Meshy fish loads in the background after Boy & Annisa (never blocks the loading screen)',
   html.includes('function loadLegendaryFish()') &&
   html.includes('loadLegendaryFish();') &&
-  html.includes("if (glbLoaded && catLoaded && btn) { btn.disabled = false; btn.innerHTML = '▶ &nbsp;START FISHING'; loadLegendaryFish(); }"));
+  html.includes("if (glbLoaded && catLoaded && btn) { btn.disabled = false; btn.innerHTML = '▶ &nbsp;START FISHING'; loadLegendaryFish(); loadCar(); }"));
 check('Meshy fish is centred + scaled to the same screen size as the procedural fish (Box3, length ~3.6)',
   html.includes('const box = new THREE.Box3().setFromObject(fish);') &&
   html.includes('const s = 3.6 / Math.max(size.x, size.y, size.z);') &&
