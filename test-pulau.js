@@ -57,7 +57,7 @@ check('cheapest fish pays coins', CFG.fish.every((f) => f.coins > 0));
 check('shop has 4 items', CFG.shop.length === 4);
 check('shop costs affordable in a session', CFG.shop.every((s) => s.cost >= 50 && s.cost <= 200));
 check('rod3 needs rod2', CFG.shop.find((s) => s.id === 'rod3').needs === 'rod2');
-check('start time is afternoon/sunset', CFG.startTime >= 0.55 && CFG.startTime <= 0.75, 't=' + CFG.startTime);
+check('start time is morning (permanent daytime — Dell 2026-12-05, no night)', CFG.startTime >= 0.3 && CFG.startTime <= 0.45, 't=' + CFG.startTime);
 
 // ---- structural checks on the page ----
 check('GLB filename referenced', html.includes('Meshy_AI_model_20261205_animate.glb'));
@@ -76,6 +76,8 @@ check('sunset sky has pink mid band', html.includes('0xe87a9e'));
 check('ocean is BLUE, not mauve (Dell 2026-12-05)', html.includes('color: 0x1f7fc8') && !html.includes('water: 0xa86a96') && !html.includes('color: 0xa86a96'));
 check('every day-phase water color is blue (B > R)', ['water: 0x1d4a7a', 'water: 0x4a8ec8', 'water: 0x2f8fd8', 'water: 0x1f7fc8', 'water: 0x2a6cb8'].every((w) => html.includes(w)));
 check('the sun SETS at night (yellow disc + orange glow parked on the horizon all night painted the sky red-orange at NIGHT 03:55 — Dell saw it live 2026-12-05)', html.includes('sunDisc.visible = elev > 0.05;') && html.includes('sunGlow.visible = elev > 0.05;') && html.includes('moonDisc.visible = nightK > 0.05;'));
+check('PERMANENT DAYTIME (Dell 2026-12-05: no night, day forever — the sea only read blue in daylight)', html.includes('startTime: 0.40') && !html.includes('S.time = (S.time + dt / CFG.dayLengthSec)') && html.includes("phase: 'MORNING'"));
+check('T key no longer skips time (clock is frozen)', !html.includes('S.time = (S.time + 1 / 24)') && html.includes('Always daytime now'));
 check('lights go cool blue at night (fixed warm hemi/fill washed the dark water maroon)', html.includes('hemi.color.set(0xffd9a0).lerp(NIGHT_BLUE, nightK)') && html.includes('fillLight.color.set(0xffb0a8).lerp(NIGHT_BLUE, nightK)') && html.includes('sun.color.set(0xffb347).lerp(NIGHT_BLUE, nightK)'));
 check('nightK defined once, before the lights use it', (html.match(/const nightK =/g) || []).length === 1);
 check('water ignores fog (fog painted the far sea pink/orange/purple — Dell saw it live 2026-12-05)', html.includes('color: 0x1f7fc8, transparent: true, opacity: 0.85, shininess: 140, specular: 0xffc46b, fog: false')); 

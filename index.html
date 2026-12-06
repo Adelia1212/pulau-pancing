@@ -174,7 +174,7 @@
   <button id="start-btn">▶ &nbsp;START FISHING</button>
   <div id="controls-box">
     <b>WASD / Arrow keys</b> — walk (hold a key, he keeps walking) &nbsp;·&nbsp; <b>Shift</b> — run<br>
-    <b>Space</b> — cast / reel in &nbsp;·&nbsp; <b>U</b> — shop &nbsp;·&nbsp; <b>T</b> — skip 1 hour<br>
+    <b>Space</b> — cast / reel in &nbsp;·&nbsp; <b>U</b> — shop &nbsp;·&nbsp; <b>T</b> — daytime info<br>
     <b>M</b> — mute &nbsp;·&nbsp; <b>Esc / P</b> — pause &nbsp;·&nbsp; Fish at the glowing ring on the dock!<br>
     <b>Mouse wheel / + / -</b> — zoom camera (8–18 m) &nbsp;·&nbsp; <b>Drag</b> — look around &nbsp;·&nbsp; Pinch on HP — zoom
   </div>
@@ -272,8 +272,11 @@ const CFG = {
   dockEndZ: 33,
   walkSpeed: 6.5,
   runSpeed: 11,
-  dayLengthSec: 240,
-  startTime: 0.66,
+  dayLengthSec: 240, // (unused now — the clock is frozen, see updateSky)
+  startTime: 0.40, // PERMANENT DAYTIME — Dell 2026-12-05: no night, day
+  // forever. The sea only read blue in daylight; from afternoon to night
+  // it turned mauve/maroon. 0.40 = 09:36 morning: blue sky, blue sea,
+  // sun high. (The old start was 0.66 = 15:50 sunset.)
   biteMinSec: 2,
   biteMaxSec: 6,
   // Stardew-style reel (2026-12-05, Dell picked the Stardew bar): a
@@ -330,8 +333,10 @@ const S = {
   started: false, paused: false, muted: false,
   coins: 0, fishCaught: 0, bestCatch: null,
   rodLevel: 1, hasBait: false, spot2: false,
-  time: CFG.startTime,           // 0..1 fraction of a day
-  phase: 'SUNSET',
+  time: CFG.startTime,           // 0..1 fraction of a day — FROZEN at
+  // daytime (see updateSky): the clock never advances, so there is no
+  // night, no dusk, no dawn — morning forever (Dell 2026-12-05)
+  phase: 'MORNING',
   fishState: 'idle',             // idle | casting | waiting | bite | caught
   biteAt: 0, biteDeadline: 0,
   caughtFish: null, caughtCoins: 0, caughtMult: 1, // fish on the showcase — banked only by "Simpan ke Keranjang"
@@ -1869,7 +1874,12 @@ function paletteAt(t) {
   return { top: new THREE.Color(0x0b1030), mid: new THREE.Color(0x141a40), hor: new THREE.Color(0x1a2350), sun: new THREE.Color(0x223366), water: new THREE.Color(0x1d4a7a), fog: new THREE.Color(0x0b1030), label: '🌙 NIGHT' };
 }
 function updateSky(dt) {
-  S.time = (S.time + dt / CFG.dayLengthSec) % 1;
+  // PERMANENT DAYTIME (Dell 2026-12-05): the clock does NOT advance —
+  // the old clock-advance line is gone, so S.time stays at CFG.startTime
+  // (09:36 morning) forever. No night, no dusk, no dawn: the sea only
+  // read blue in daylight. updateSky still applies the palette for
+  // whatever S.time is, so the in-game autotest (which sets S.time = 0.66
+  // / 0.9 directly) keeps working.
   const p = paletteAt(S.time);
   skyUniforms.topColor.value.copy(p.top);
   skyUniforms.midColor.value.copy(p.mid);
@@ -1998,7 +2008,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'u') toggleShop();
   if (k === 'm') toggleMute();
   if (k === 'escape' || k === 'p') togglePause();
-  if (k === 't') { S.time = (S.time + 1 / 24) % 1; toast('Time skipped +1 hour — now ' + clockText()); }
+  if (k === 't') { toast('Always daytime now — no night in this game 🌞'); }
   if (k === '+' || k === '=') setCamDist(S.camDistTarget - 1.5); // zoom in
   if (k === '-') setCamDist(S.camDistTarget + 1.5); // zoom out
 });
