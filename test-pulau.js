@@ -966,6 +966,17 @@ check('boy city: empty plots (foundation pad + corner posts + sign, walkable) an
   html.includes("if (type === 'townhall')") && html.includes("} else if (type === 'house')") &&
   html.includes("} else if (type === 'farm')") && html.includes("} else if (type === 'storage')") &&
   html.includes("} else if (type === 'workshop')") && html.includes("} else if (type === 'lumbermill')"));
+check('farm crops are leafy heads, not pine trees (Dell 2026-12-05: "ini tanaman apa, pohon??") — squashed spheres, green + ripe yellow, no cones',
+  (() => {
+    const farm = html.slice(html.indexOf("} else if (type === 'farm')"), html.indexOf("} else if (type === 'storage')"));
+    return farm.includes('new THREE.SphereGeometry(0.55 * s, 10, 8)') &&
+      farm.includes('crop.scale.y = 0.7;') &&
+      !farm.includes('ConeGeometry');
+  })());
+check('building/upgrade never traps Boy inside his own building (Dell 2026-12-05: stuck in the Lv2 farm) — eject to the nearest edge after build + upgrade',
+  html.includes('function boyCityEjectFromBuilding(entry)') &&
+  html.includes("if (!ob || ob.kind !== 'box') return;") &&
+  html.includes('boyCityRebuildPlot(entry); boyCityEjectFromBuilding(entry); boyCityRefreshPanel();'));
 check('boy city: build pays 100 and sets Lv1, upgrade pays 200 and sets Lv2 (max), levels persist to localStorage',
   html.includes('function boyCityBuild(entry)') && html.includes('S.coins -= BOY_CITY_BUILD_COST;') &&
   html.includes('entry.level = 1;') &&

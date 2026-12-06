@@ -807,8 +807,12 @@ function boyCityBuildingModel(type, level) {
     const rows = big ? 5 : 3;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < 5; c++) {
-        const crop = new THREE.Mesh(new THREE.ConeGeometry(0.4 * s, 1 * s, 6), cropM);
-        crop.position.set((c - 2) * 2 * s, 0.8, (r - (rows - 1) / 2) * 2.2 * s);
+        // leafy crop head: a squashed sphere (cabbage/lettuce), NOT a cone —
+        // cones read as pine trees (Dell 2026-12-05: "ini tanaman apa, pohon??")
+        const ripe = (r + c) % 3 === 0;
+        const crop = new THREE.Mesh(new THREE.SphereGeometry(0.55 * s, 10, 8), ripe ? boyCityMat(0xffd54f, 0.9) : cropM);
+        crop.scale.y = 0.7;
+        crop.position.set((c - 2) * 2 * s, 0.55 * s, (r - (rows - 1) / 2) * 2.2 * s);
         crop.castShadow = true; g.add(crop);
       }
     }
@@ -908,19 +912,33 @@ function boyCityInit() {
 }
 // Build / upgrade actions (from the panel button). Instant for now — no
 // 6-hour timer in the test phase, so Dell can try the flow right away.
+// If Boy is standing inside a building's new obstacle (he built it while
+// standing on the plot), push him out to the nearest edge — otherwise he is
+// trapped inside his own solid building and cannot walk out (Dell, 2026-12-05).
+function boyCityEjectFromBuilding(entry) {
+  const ob = entry.obstacle;
+  if (!ob || ob.kind !== 'box') return;
+  const dx = S.pos.x - ob.cx, dz = S.pos.z - ob.cz;
+  if (Math.abs(dx) >= ob.hx + 0.5 || Math.abs(dz) >= ob.hz + 0.5) return;
+  const px = ob.hx + 0.6 - Math.abs(dx), pz = ob.hz + 0.6 - Math.abs(dz);
+  if (px < pz) S.pos.x = ob.cx + (dx >= 0 ? 1 : -1) * (ob.hx + 0.6);
+  else S.pos.z = ob.cz + (dz >= 0 ? 1 : -1) * (ob.hz + 0.6);
+  S.pos.y = groundY(S.pos.x, S.pos.z);
+  if (fisherman) fisherman.position.copy(S.pos);
+}
 function boyCityBuild(entry) {
   if (entry.level !== 0) return;
   if (S.coins < BOY_CITY_BUILD_COST) { boyCityPanelMsg('Koin tidak cukup — butuh ' + BOY_CITY_BUILD_COST + ' 🪙'); return; }
   S.coins -= BOY_CITY_BUILD_COST;
   entry.level = 1; boyCitySave.levels[entry.plot.type] = 1; boyCityPersist();
-  boyCityRebuildPlot(entry); boyCityRefreshPanel();
+  boyCityRebuildPlot(entry); boyCityEjectFromBuilding(entry); boyCityRefreshPanel();
 }
 function boyCityUpgrade(entry) {
   if (entry.level !== 1) return;
   if (S.coins < BOY_CITY_UPGRADE_COST) { boyCityPanelMsg('Koin tidak cukup — butuh ' + BOY_CITY_UPGRADE_COST + ' 🪙'); return; }
   S.coins -= BOY_CITY_UPGRADE_COST;
   entry.level = 2; boyCitySave.levels[entry.plot.type] = 2; boyCityPersist();
-  boyCityRebuildPlot(entry); boyCityRefreshPanel();
+  boyCityRebuildPlot(entry); boyCityEjectFromBuilding(entry); boyCityRefreshPanel();
 }
 // The interaction panel: appears when Boy is near a plot/building, shows
 // that building's name + level + the build/upgrade button for THIS one.
