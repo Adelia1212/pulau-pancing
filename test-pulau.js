@@ -184,7 +184,50 @@ check('clock refreshed every frame in updateSky', html.includes("$('clock-line')
 check('fishing zones + zone disc + arrow (dock ring at the edge, radius 3; rock 5)', html.includes('radius: 3') && html.includes('radius: 5') && html.includes('zoneDisc') && html.includes('sp.arrow'));
 check('cast prompt element + shown in zone', html.includes('id="cast-prompt"') && html.includes("const inZone = !!S.currentSpot"));
 check('cat follows faster than walk + teleports when >15 m behind', html.includes('dist > 15') && html.includes('Math.min(13, Math.max(7, dist * 0.9))'));
-check('boat seated low in the water (y -2.7, rides waveHeight)', html.includes('distantBoat.position.set(PIER.boatX, -2.7, PIER.boatZ)') && html.includes('waveHeight(distantBoat.position.x, distantBoat.position.z)'));
+check('boat seated low in the water (y -2.7, rides waveHeight) at the pier mooring',
+  html.includes('distantBoat.position.set(PIER.moorX, -2.7, PIER.moorZ)') && html.includes('waveHeight(boat.x, boat.z)'));
+// ---- rideable boat (2026-12-05, Dell: sail out to the middle of the sea and fish) ----
+// The little blue boat is moored beside the pier end (deep water, r=982,
+// seabed -12 — measured from the island module, not guessed). Board it
+// (E / ⛵ button), sail car-style (W throttle, S reverse, A/D steer), fish
+// from the deck anywhere at sea, get off only back at the pier.
+check('boat: moored beside the pier end in deep water (moorX 6, moorZ 982)',
+  html.includes('moorX: 6, moorZ: 982') && html.includes('distantBoat.position.set(PIER.moorX, -2.7, PIER.moorZ)'));
+check('boat: CFG speeds (max 8, reverse 2.5, turn 0.55)',
+  html.includes('boatMaxSpeed: 8') && html.includes('boatReverseSpeed: 2.5') && html.includes('boatTurnRate: 0.55'));
+check('boat: board/disembark on E key + touch BOAT button',
+  html.includes("if (k === 'e') { if (S.onBoat) disembarkBoat(); else boardBoat(); }") &&
+  html.includes("id=\"touch-boat\"") && html.includes("$('touch-boat').addEventListener('touchstart'"));
+check('boat: board only near the boat and only with the line in (idle)',
+  html.includes('function nearBoat()') && html.includes('Math.hypot(S.pos.x - boat.x, S.pos.z - boat.z) < 9') &&
+  html.includes("if (S.fishState !== 'idle') { toast('Tarik dulu ikannya sebelum naik perahu!"));
+check('boat: car-style sailing (W throttle, S reverse, A/D steer, heading -= ix*turn)',
+  html.includes('const throttle = canSail ? iz : 0') && html.includes('const steer = canSail ? ix : 0') &&
+  html.includes('boat.heading -= steer * CFG.boatTurnRate * dt') &&
+  html.includes('boat.speed += (targetSpeed - boat.speed) * Math.min(1, dt * 1.5)'));
+check('boat: only sails while the line is NOT out (anchored to fish)',
+  html.includes("const canSail = S.fishState === 'idle'"));
+check('boat: blocked by land / pier / lighthouse rock / West Rock + sailing area',
+  html.includes('function boatCanGo(x, z)') && html.includes('islandWorld.getTerrainHeight(x, z) > -2.2') &&
+  html.includes("Math.abs(x) < 4.5 && z > 935 && z < 982") &&
+  html.includes('Math.hypot(x - PIER.lightX, z - PIER.lightZ) < 6') &&
+  html.includes('Math.hypot(x - PIER.x, z - PIER.spotZ) > 250'));
+check('boat: the boat itself is the fishing spot at sea (fish anywhere)',
+  html.includes("const boatSpot = { id: 'boat'") && html.includes('if (S.onBoat) S.currentSpot = boatSpot;'));
+check('boat: get off only at the mooring (sail back to the pier first)',
+  html.includes('Math.hypot(boat.x - boat.homeX, boat.z - boat.homeZ) > 10') &&
+  html.includes("toast('Terlalu jauh dari dermaga"));
+check('boat: Annisa rides on the deck with Boy (cat onBoat branch)',
+  html.includes('if (S.onBoat) {') && html.includes('catGroup.position.set(boat.x + fx * 0.9 - rx * 0.8'));
+check('boat: idle pose applies while sailing (he stands, the boat moves — never T-pose)',
+  html.includes("(!S.moving || S.onBoat)"));
+check('boat: wake ripple at the stern while moving',
+  html.includes('spawnRipple(boat.x - Math.sin(boat.heading) * 2.5'));
+check('boat: mooring ring marks home so the player finds the way back',
+  html.includes('moorRing') && html.includes('TorusGeometry(3.2, 0.12, 8, 40)'));
+check('autotest covers the boat (board, sail, fish from the boat, get off)',
+  html.includes('boat: board at the pier') && html.includes('boat: sails south with W') &&
+  html.includes('boat: the boat is the fishing spot at sea') && html.includes('boat: get off at the pier'));
 check('fishing gloves on hand bones (mitten-hand fix)', html.includes('gloveMat') && html.includes('mitten') && html.includes('mixamorigLeftHandMiddle4'));
 check('3D rod gripped in both hands while fishing', html.includes('rodGroup') && html.includes('rodLine') && html.includes("S.fishState === 'casting'"));
 check('autotest covers idle pose / ring zone / rod / cat / clock / camera',
@@ -393,12 +436,14 @@ check('autotest asserts cat +15%', html.includes('cat scaled +15%'));
 // And when a move is blocked he SLIDES along the tangent (trySlide) instead
 // of stopping dead ("kaku") — the character goes AROUND the rock, like a
 // real person would. Player and cat share the same list and the same slide.
-check('one obstacle list for player + cat (hut, ChatGPT forest, pier posts, lantern poles, lighthouse, boat)',
+// (The boat is NOT in this list anymore — it moves now, and it floats in
+// the water where the player cannot walk anyway.)
+check('one obstacle list for player + cat (hut, ChatGPT forest, pier posts, lantern poles, lighthouse)',
   html.includes('const obstacles = [') && html.includes("kind: 'box', cx: PIER.hutX, cz: PIER.hutZ, hx: 3.9, hz: 3.8") &&
   html.includes('forestSolids.map((s) => ({ kind: \'circle\', x: s.x, z: s.z, r: s.r + PLAYER_R }))') &&
   html.includes('[[-2, 945], [2, 945], [-2, 960], [2, 960], [-2, 975], [2, 975]]') &&
   html.includes('[[-3, 945], [3, 945], [-20, 935], [20, 935]]') &&
-  html.includes("x: PIER.lightX, z: PIER.lightZ, r: 7 + PLAYER_R") && html.includes("x: PIER.boatX, z: PIER.boatZ, r: 2.5 + PLAYER_R"));
+  html.includes("x: PIER.lightX, z: PIER.lightZ, r: 7 + PLAYER_R") && !html.includes("x: PIER.boatX, z: PIER.boatZ"));
 check('obstacle radii include the player radius (0.65 m)',
   html.includes('const PLAYER_R = 0.65') && html.includes('r: s.r + PLAYER_R') &&
   html.includes('0.22 + PLAYER_R') && html.includes('0.12 + PLAYER_R'));

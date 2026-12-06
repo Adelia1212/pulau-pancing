@@ -165,6 +165,8 @@
     color:#fff; font-size:22px; font-weight:800; display:flex; align-items:center; justify-content:center; }
   #touch-cast { width:92px; height:92px; border-radius:50%; background:linear-gradient(180deg,#ffe066,#ffb347);
     color:#4a2400; font-size:16px; font-weight:900; border:3px solid #fff3c4; pointer-events:auto; }
+  #touch-boat { width:64px; height:64px; border-radius:50%; background:linear-gradient(180deg,#7fd4ff,#2a6ab8);
+    color:#fff; font-size:13px; font-weight:900; border:3px solid #d6ecff; pointer-events:auto; align-self:center; margin-left:8px; }
   @media (pointer:coarse) { #touch { display:block; } #hint { display:none; } }
 </style>
 <script type="importmap">
@@ -268,6 +270,7 @@
       <button class="tbtn" data-k="left">◀</button><button class="tbtn" data-k="down">▼</button><button class="tbtn" data-k="right">▶</button>
     </div>
     <button id="touch-cast">🎣<br>CAST</button>
+    <button id="touch-boat">⛵<br>BOAT</button>
   </div>
 </div>
 
@@ -292,6 +295,7 @@ const CFG = {
   // (dockEndZ is gone too — the pier is defined by PIER.z0/z1.)
   walkSpeed: 6.5,
   runSpeed: 11,
+  boatMaxSpeed: 8, boatReverseSpeed: 2.5, boatTurnRate: 0.55, // rideable boat (Dell 2026-12-05): faster than walking, slower than running
   dayLengthSec: 240, // (unused now — the clock is frozen, see updateSky)
   startTime: 0.40, // PERMANENT DAYTIME — Dell 2026-12-05: no night, day
   // forever. The sea only read blue in daylight; from afternoon to night
@@ -359,7 +363,8 @@ const CAM_DIST_DEFAULT = 12, CAM_DIST_MIN = 8, CAM_DIST_MAX = 18;
    is at r ~971, and the beach height is ~1.3 m at r ~939 — exactly the
    pier deck height, so Boy walks from the beach onto the pier with no
    step. The pier runs from the beach out over the sea to the fishing
-   spot; the hut sits on the beach, the lighthouse and boat offshore.
+   spot; the hut sits on the beach, the lighthouse offshore, the boat
+   moored beside the pier end (rideable — Dell 2026-12-05).
    ================================================================ */
 const PIER = {
   x: 0, z0: 939, z1: 979.5, deckY: 1.3, // pier deck (flat), 26 planks
@@ -367,7 +372,7 @@ const PIER = {
   rockX: -55, rockZ: 962,              // West Rock spot (locked, on a shore rock)
   hutX: -32, hutZ: 922,                // hut on the beach
   lightX: 70, lightZ: 1095,            // lighthouse rock offshore
-  boatX: 45, boatZ: 1085,              // boat offshore
+  moorX: 6, moorZ: 982,                // boat mooring beside the pier end (deep water, r=982, seabed -12; the pier end is at z=977)
   spawnX: 0, spawnZ: 938,              // player spawn on the beach
   catX: 1.8, catZ: 940,                // cat home, next to the spawn
   seaY: -2.15,                         // wave-sea plane height (5 cm above the module's flat ocean at -2.2, so no z-fighting)
@@ -396,11 +401,23 @@ const S = {
   camDodge: 0, // smoothed yaw dodge when the view is blocked (camera NEVER auto-zooms — see camera section below)
   camLift: 0, // smoothed lift (0..1) when no yaw dodge clears the view — last resort, still never pulls in
   camDist: CAM_DIST_DEFAULT, camDistTarget: CAM_DIST_DEFAULT, // camera zoom (m) + the smoothed target it lerps toward
-  moving: false, running: false,
+  moving: false, running: false, onBoat: false, // on the rideable boat (Dell 2026-12-05)
   errors: []
 };
 try { S.bestCatch = JSON.parse(localStorage.getItem('pulau-best') || 'null'); } catch (e) { S.bestCatch = null; }
 try { S.legendaryCaught = localStorage.getItem('pulau-legendary') === '1'; } catch (e) {}
+
+// Rideable boat (Dell, 2026-12-05): the little blue boat is moored beside
+// the pier end — board it (E / ⛵ button) and sail out to the middle of the
+// sea to fish. Car-style: W = throttle, S = brake/reverse, A/D = steer.
+// The boat only moves while the line is NOT out (fishState idle) — you
+// anchor to fish. Get off only at the mooring (sail back to the pier).
+const boat = {
+  x: PIER.moorX, z: PIER.moorZ, heading: 0, speed: 0, turn: 0,
+  homeX: PIER.moorX, homeZ: PIER.moorZ, wakeAt: 0,
+};
+// the boat itself is the fishing spot at sea (not in SPOTS — it moves)
+const boatSpot = { id: 'boat', name: 'Boat', pos: new THREE.Vector3(PIER.moorX, -1.5, PIER.moorZ), radius: 99, locked: false, mult: 1 };
 
 window.addEventListener('error', (e) => { S.errors.push(String(e.message || e.error)); });
 
@@ -1132,21 +1149,32 @@ let lighthouse = null, lighthouseBeam = null;
 // ChatGPT island) — they sat at radius ~100-150 from the origin, inside
 // the new island now. The island + its forest ARE the horizon. (Their
 // tinyHouse/palmTree/distantIsland helpers are removed too.)
-// a little blue fishing boat out on the water (reference nod) — bobs gently
+// the little blue fishing boat — RIDEABLE (Dell 2026-12-05): moored
+// beside the pier end, board it (E / ⛵) and sail out to sea. Scaled up
+// 1.3x so Boy + Annisa fit on the open deck; the cabin moved to the stern
+// so the middle/bow deck stays open for them to stand on.
 const distantBoat = new THREE.Group();
 {
   const hull = new THREE.Mesh(new THREE.BoxGeometry(4.5, 1.4, 2), new THREE.MeshLambertMaterial({ color: 0x2a6ab8 }));
   hull.position.y = 0.4; distantBoat.add(hull);
   const cabin = new THREE.Mesh(new THREE.BoxGeometry(2, 1.4, 1.6), new THREE.MeshLambertMaterial({ color: 0xfff2e0 }));
-  cabin.position.set(-0.4, 1.8, 0); distantBoat.add(cabin);
+  cabin.position.set(-1.2, 1.8, 0); distantBoat.add(cabin);
   const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 4.5, 6), new THREE.MeshLambertMaterial({ color: 0x4a3220 }));
   mast.position.set(1.2, 3, 0); distantBoat.add(mast);
-  // sits in the water just off the north-west shore, hull low enough that
-  // it stays in the water even at a wave trough (it used to float above
-  // the waterline when the waves dipped)
-  distantBoat.position.set(PIER.boatX, -2.7, PIER.boatZ);
+  distantBoat.scale.setScalar(1.3);
+  // moored at the pier end (deep water, seabed -12) — hull low enough that
+  // it stays in the water even at a wave trough
+  distantBoat.position.set(PIER.moorX, -2.7, PIER.moorZ);
+  distantBoat.rotation.y = -Math.PI / 2; // moored heading 0 (forward +Z, away from the pier)
   scene.add(distantBoat);
 }
+// mooring ring — marks where the boat lives, so the player can find his
+// way back to the pier to get off
+const moorRing = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.12, 8, 40),
+  new THREE.MeshBasicMaterial({ color: 0x7fd4ff, transparent: true, opacity: 0.7 }));
+moorRing.rotation.x = Math.PI / 2;
+moorRing.position.set(PIER.moorX, -2.0, PIER.moorZ);
+scene.add(moorRing);
 
 /* ---- Bobber + ripples ---- */
 const bobber = new THREE.Group();
@@ -1411,10 +1439,11 @@ function isOnIsland(x, z) {
 // trunks, so he walked straight through shore rocks, dock posts and
 // lantern poles. Every hard thing in the scene is in this list now:
 // hut walls, pine trunks, shore rocks, dock posts, lantern poles, the
-// lighthouse rock and the boat hull. Soft plants (bushes, flowers, mist,
+// lighthouse rock. Soft plants (bushes, flowers, mist,
 // dragonflies) stay walkable on purpose. Circles carry r = object radius
 // + 0.65 m player radius; the hut is a box padded to cover its 0.5 rad
-// rotation corners + player radius.
+// rotation corners + player radius. (The boat is NOT listed — it moves now,
+// and it floats in the water where the player cannot walk anyway.)
 const PLAYER_R = 0.65;
 const obstacles = [
   { kind: 'box', cx: PIER.hutX, cz: PIER.hutZ, hx: 3.9, hz: 3.8 }, // hut walls
@@ -1423,7 +1452,6 @@ const obstacles = [
   ...[[-2, 945], [2, 945], [-2, 960], [2, 960], [-2, 975], [2, 975]].map(([x, z]) => ({ kind: 'circle', x, z, r: 0.22 + PLAYER_R })), // pier posts
   ...[[-3, 945], [3, 945], [-20, 935], [20, 935]].map(([x, z]) => ({ kind: 'circle', x, z, r: 0.12 + PLAYER_R })), // lantern poles
   { kind: 'circle', x: PIER.lightX, z: PIER.lightZ, r: 7 + PLAYER_R }, // lighthouse rock (far offshore, unreachable — listed for completeness)
-  { kind: 'circle', x: PIER.boatX, z: PIER.boatZ, r: 2.5 + PLAYER_R }, // boat hull (in the water, unreachable — listed for completeness)
 ];
 function obstacleAt(x, z) { // the obstacle at this point, or null
   for (const o of obstacles) {
@@ -1457,6 +1485,56 @@ function shortestAngle(a, b) { // smallest signed step from a to b, in [-PI, PI]
   if (d > Math.PI) d -= Math.PI * 2;
   if (d < -Math.PI) d += Math.PI * 2;
   return d;
+}
+// ---- Rideable boat (Dell, 2026-12-05) ----
+function boatDeckY() {
+  // deck = hull top: group y (-2.7 + wave bob) + hull top (1.1 local * 1.3 scale)
+  return -2.7 + waveHeight(boat.x, boat.z) * 0.12 + 1.43;
+}
+function boatCanGo(x, z) {
+  // stay in the sea, inside the sailing area, clear of the pier, the
+  // lighthouse rock and the West Rock
+  if (islandWorld.getTerrainHeight(x, z) > -2.2) return false;
+  if (Math.abs(x) < 4.5 && z > 935 && z < 982) return false; // the pier
+  if (Math.hypot(x - PIER.lightX, z - PIER.lightZ) < 6) return false; // lighthouse rock
+  if (Math.hypot(x - PIER.rockX, z - PIER.rockZ) < 4) return false; // West Rock
+  if (Math.hypot(x - PIER.x, z - PIER.spotZ) > 250) return false; // sailing area
+  if (z > 1195 || Math.abs(x) > 450) return false;
+  return true;
+}
+function nearBoat() {
+  return Math.hypot(S.pos.x - boat.x, S.pos.z - boat.z) < 9;
+}
+function boardBoat() {
+  if (S.onBoat || !S.started || S.paused) return;
+  if (S.fishState !== 'idle') { toast('Tarik dulu ikannya sebelum naik perahu! 🎣'); return; }
+  if (!nearBoat()) { toast('Jalan ke perahu di ujung dermaga dulu! ⛵'); return; }
+  S.onBoat = true;
+  boat.speed = 0; boat.turn = 0;
+  // Boy stands on the bow deck (2.1 m forward of the boat centre — clear
+  // of the cabin at the stern and the mast), Annisa rides behind him
+  S.pos.set(boat.x + Math.sin(boat.heading) * 2.1, boatDeckY(), boat.z + Math.cos(boat.heading) * 2.1);
+  S.heading = boat.heading;
+  if (fisherman) { fisherman.position.copy(S.pos); fisherman.rotation.y = boat.heading; playAnim('idle'); }
+  toast('Naik perahu! ⛵ W gas, S rem/mundur, A/D belok — E turun di dermaga');
+  say('Ayo, Annisa! Kita ke tengah laut!', 'fisherman');
+}
+function disembarkBoat() {
+  if (!S.onBoat) return;
+  if (S.fishState !== 'idle') { toast('Tarik dulu ikannya / putuskan tali pancing sebelum turun! 🎣'); return; }
+  if (Math.hypot(boat.x - boat.homeX, boat.z - boat.homeZ) > 10) {
+    toast('Terlalu jauh dari dermaga — belayar balik ke dermaga dulu! ⛵');
+    return;
+  }
+  S.onBoat = false;
+  boat.speed = 0; boat.turn = 0;
+  // step onto the nearest point of the pier deck
+  const dx = Math.max(-2.2, Math.min(2.2, boat.x));
+  const dz = Math.max(PIER.z0, Math.min(978.5, boat.z));
+  S.pos.set(dx, PIER.deckY, dz);
+  S.heading = 0;
+  if (fisherman) { fisherman.position.copy(S.pos); fisherman.rotation.y = 0; playAnim('idle'); }
+  toast('Turun dari perahu. ⛵');
 }
 function updateMovement(dt) {
   // --- camera dodge (computed FIRST: movement shares the effective yaw) ---
@@ -1500,7 +1578,40 @@ function updateMovement(dt) {
   let mx = fwdX * iz + rgtX * ix, mz = fwdZ * iz + rgtZ * ix;
   const mlen = Math.hypot(mx, mz);
   if (mlen > 1) { mx /= mlen; mz /= mlen; }
-  if (S.moving && S.fishState === 'idle') {
+  if (S.onBoat) {
+    // --- sailing the boat (Dell 2026-12-05): car-style, W = throttle,
+    // S = brake/reverse, A/D = steer. The boat only moves while the line
+    // is NOT out (fishState idle) — you anchor to fish. A (left) turns
+    // left (heading up), D (right) turns right (heading down).
+    const canSail = S.fishState === 'idle';
+    const throttle = canSail ? iz : 0;
+    const steer = canSail ? ix : 0;
+    boat.turn = steer;
+    boat.heading -= steer * CFG.boatTurnRate * dt;
+    const targetSpeed = throttle > 0 ? CFG.boatMaxSpeed : throttle < 0 ? -CFG.boatReverseSpeed : 0;
+    boat.speed += (targetSpeed - boat.speed) * Math.min(1, dt * 1.5);
+    const nx = boat.x + Math.sin(boat.heading) * boat.speed * dt;
+    const nz = boat.z + Math.cos(boat.heading) * boat.speed * dt;
+    if (boatCanGo(nx, nz)) { boat.x = nx; boat.z = nz; }
+    else boat.speed *= 0.5; // bumped into the shore / a rock / the pier
+    // wake: a ripple at the stern while moving
+    if (Math.abs(boat.speed) > 3 && performance.now() - boat.wakeAt > 400) {
+      boat.wakeAt = performance.now();
+      spawnRipple(boat.x - Math.sin(boat.heading) * 2.5, boat.z - Math.cos(boat.heading) * 2.5);
+    }
+    // Boy rides on the bow deck, the boat itself is the fishing spot at sea
+    const fx = Math.sin(boat.heading), fz = Math.cos(boat.heading);
+    S.pos.set(boat.x + fx * 2.1, boatDeckY(), boat.z + fz * 2.1);
+    S.heading = boat.heading;
+    if (fisherman) {
+      fisherman.position.copy(S.pos);
+      // while sailing he faces where the boat goes; while fishing the cast
+      // code faces him +Z (toward the water) — don't override it here
+      if (S.fishState === 'idle') { fisherman.rotation.y = boat.heading; playAnim('idle'); }
+    }
+    boatSpot.pos.set(boat.x, boatDeckY(), boat.z);
+    if (S.fishState === 'idle') $('hint').textContent = '⛵ W gas · S rem/mundur · A/D belok — E turun di dermaga';
+  } else if (S.moving && S.fishState === 'idle') {
     const speed = (S.running ? CFG.runSpeed : CFG.walkSpeed) * dt;
     const ox = S.pos.x, oz = S.pos.z;
     const nx = S.pos.x + mx * speed, nz = S.pos.z + mz * speed;
@@ -1561,6 +1672,8 @@ function updateMovement(dt) {
     if (sp.locked) continue;
     if (S.pos.distanceTo(sp.pos) < sp.radius) { S.currentSpot = sp; break; }
   }
+  // on the boat, the boat itself is the fishing spot — fish anywhere at sea
+  if (S.onBoat) S.currentSpot = boatSpot;
 }
 
 /* ================================================================
@@ -2009,6 +2122,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'm') toggleMute();
   if (k === 'escape' || k === 'p') togglePause();
   if (k === 't') { toast('Always daytime now — no night in this game 🌞'); }
+  if (k === 'e') { if (S.onBoat) disembarkBoat(); else boardBoat(); } // rideable boat (Dell 2026-12-05)
   if (k === '+' || k === '=') setCamDist(S.camDistTarget - 1.5); // zoom in
   if (k === '-') setCamDist(S.camDistTarget + 1.5); // zoom out
 });
@@ -2102,6 +2216,7 @@ document.querySelectorAll('#touch .tbtn').forEach((b) => {
 $('touch-cast').addEventListener('touchstart', (e) => { e.preventDefault(); S.reelHeld = true; onAction(); }, { passive: false });
 $('touch-cast').addEventListener('touchend', (e) => { e.preventDefault(); S.reelHeld = false; }, { passive: false });
 $('touch-cast').addEventListener('touchcancel', () => { S.reelHeld = false; });
+$('touch-boat').addEventListener('touchstart', (e) => { e.preventDefault(); if (S.onBoat) disembarkBoat(); else boardBoat(); }, { passive: false }); // rideable boat (Dell 2026-12-05)
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -2131,7 +2246,7 @@ function animate() {
     // poseBlend ramps 0..1 so the arms lower/raise smoothly on transitions;
     // the blend is re-applied after mixer.update() every frame, so it
     // always wins over the fading clip underneath.
-    const idleTarget = (S.fishState === 'idle' && !S.moving) ? 1 : 0;
+    const idleTarget = (S.fishState === 'idle' && (!S.moving || S.onBoat)) ? 1 : 0; // on the boat he stands still while the BOAT moves (arms down, never T-pose)
     poseBlend += (idleTarget - poseBlend) * Math.min(1, dt * 5);
     if (poseBlend > 0.002 && fisherman) {
       for (const key of Object.keys(IDLE_POSE)) {
@@ -2229,7 +2344,14 @@ function animate() {
     });
     sparkles.material.opacity = 0.35 + Math.sin(elapsed * 2.2) * 0.2 + 0.15;
     if (lighthouseBeam) lighthouseBeam.rotation.y += dt * 0.6;
-    if (distantBoat) { distantBoat.position.y = -2.7 + waveHeight(distantBoat.position.x, distantBoat.position.z) * 0.12; distantBoat.rotation.z = Math.sin(elapsed * 0.7) * 0.02; }
+    // the boat: rides the same waves, heading + lean from sailing (the
+    // mooring ring bobs with the waves too, so it never sinks under them)
+    if (distantBoat) {
+      distantBoat.position.set(boat.x, -2.7 + waveHeight(boat.x, boat.z) * 0.12, boat.z);
+      distantBoat.rotation.y = boat.heading - Math.PI / 2;
+      distantBoat.rotation.z = Math.sin(elapsed * 0.7) * 0.02 - (S.onBoat ? boat.turn * 0.05 : 0);
+    }
+    moorRing.position.y = -2.0 + waveHeight(PIER.moorX, PIER.moorZ) * 0.5;
     // dragonflies flutter near the water; mist drifts low over the sea
     dragonflies.forEach((d) => {
       const u = d.userData;
@@ -2243,6 +2365,16 @@ function animate() {
     // him with cat_walk when he walks away, idles when close by.
     // (No jaw animation — the cat's smile is sculpted; it talks via bubbles.)
     if (catLoaded) {
+      if (S.onBoat) {
+        // Annisa rides on the boat deck next to Boy (0.9 m forward of the
+        // centre, 0.8 m to the left — on the open bow deck, clear of the
+        // cabin at the stern and the mast)
+        const fx = Math.sin(boat.heading), fz = Math.cos(boat.heading);
+        const rx = Math.cos(boat.heading), rz = -Math.sin(boat.heading);
+        catGroup.position.set(boat.x + fx * 0.9 - rx * 0.8, boatDeckY(), boat.z + fz * 0.9 - rz * 0.8);
+        catGroup.rotation.y = boat.heading;
+        playCatAnim('idle');
+      } else {
       const dx = S.pos.x - catGroup.position.x, dz = S.pos.z - catGroup.position.z;
       const dist = Math.hypot(dx, dz);
       if (S.fishState !== 'idle') {
@@ -2279,6 +2411,7 @@ function animate() {
       }
       // Annisa walks on the same ground as Boy (terrain or pier deck)
       catGroup.position.y = groundY(catGroup.position.x, catGroup.position.z);
+      } // end else (not on the boat)
     }
     // swimming fish
     swimFish.forEach((f) => {
@@ -2423,6 +2556,8 @@ function animate() {
     const inZone = !!S.currentSpot && S.fishState === 'idle';
     $('cast-prompt').classList.toggle('hidden', !inZone);
     if (S.fishState === 'idle' && !S.currentSpot) {
+      if (!S.onBoat && nearBoat()) $('hint').textContent = '⛵ Press E to board the boat — sail out to sea and fish!';
+      else {
       let best = null, bestD = Infinity;
       for (const sp of SPOTS) {
         if (sp.locked) continue;
@@ -2431,6 +2566,7 @@ function animate() {
       }
       if (best && bestD < 14) $('hint').textContent = '🎣 The glowing ring is ' + bestD.toFixed(0) + ' m away — walk onto it, then press SPACE';
       else $('hint').textContent = 'Walk to the glowing ring on the dock, then press SPACE to cast';
+      }
     }
   }
   // catch showcase fish: slow spin while the showcase is open (the game
@@ -2462,6 +2598,8 @@ window.__PULAU__ = { S, CFG, say, setCamDist, get fisherman() { return fisherman
     if (!fishBones.spine) return null;
     return { x: fishBones.spine.rotation.x, base: fishBones.spine.userData.baseX };
   },
+  // rideable boat state (Dell 2026-12-05)
+  get boat() { return { x: boat.x, z: boat.z, heading: boat.heading, speed: boat.speed, onBoat: S.onBoat }; },
   // left upper-arm world direction (shoulder -> elbow): y < -0.7 means the
   // arm hangs down (idle pose working); y ~ 0 means T-pose
   armDir() {
@@ -2635,6 +2773,30 @@ async function autotest() {
     $('catch-save-btn').click();
     ok('save button banks the fish and resumes fishing', S.fishState === 'idle' && S.fishCaught === c0 + 1 && $('catch-show').classList.contains('hidden'), 'caught=' + S.fishCaught + ' state=' + S.fishState);
     ok('coins awarded', S.coins > 0, 'coins=' + S.coins);
+    // rideable boat (Dell 2026-12-05): board at the pier, sail south,
+    // fish from the deck, get off back at the pier. (The player is at the
+    // pier end from the fishing checks above — 7.8 m from the mooring, so
+    // nearBoat() holds. Headless dt is clamped, so the boat speed is
+    // preset instead of waiting for the acceleration to ramp.)
+    boardBoat();
+    ok('boat: board at the pier', S.onBoat === true, 'onBoat=' + S.onBoat);
+    for (let i = 0; i < 10 && !(S.currentSpot && S.currentSpot.id === 'boat'); i++) await sleep(400);
+    ok('boat: the boat is the fishing spot at sea', !!(S.currentSpot && S.currentSpot.id === 'boat'), S.currentSpot && S.currentSpot.id);
+    const bz0 = boat.z;
+    boat.speed = CFG.boatMaxSpeed;
+    S.keys['w'] = true;
+    for (let i = 0; i < 20 && boat.z - bz0 < 0.5; i++) await sleep(500);
+    S.keys['w'] = false;
+    ok('boat: sails south with W', boat.z - bz0 > 0.5, 'moved=' + (boat.z - bz0).toFixed(2) + 'm');
+    ok('boat: Annisa rides on the deck', Math.hypot(window.__PULAU__.catGroup.position.x - boat.x, window.__PULAU__.catGroup.position.z - boat.z) < 4, '');
+    // fish from the boat: cast, the bobber must land in the sea
+    castLine();
+    for (let i = 0; i < 12 && S.fishState !== 'waiting'; i++) await sleep(400);
+    ok('boat: cast from the deck (line out at sea)', S.fishState === 'waiting', S.fishState);
+    reelIn(); // early reel-in: back to idle, no catch
+    ok('boat: reel-in returns to idle', S.fishState === 'idle', S.fishState);
+    disembarkBoat();
+    ok('boat: get off at the pier', S.onBoat === false && S.pos.y > 1, 'onBoat=' + S.onBoat + ' y=' + S.pos.y.toFixed(1));
     // cat catch-up: teleport the fisherman far from the cat — she must
     // teleport/follow back instead of being left far behind
     S.pos.set(0, groundHeight(0, -20), -20); if (fisherman) fisherman.position.copy(S.pos);
