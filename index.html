@@ -907,7 +907,7 @@ function updateLoadUI() {
   const err = glbError || catError;
   if (err) { if (txt) txt.textContent = 'Gagal memuat karakter — periksa koneksi lalu refresh halaman'; return; }
   if (txt) txt.textContent = (glbLoaded && catLoaded) ? 'Karakter siap! 🎣' : 'Mengunduh Boy & Annisa… ' + pct + '%';
-  if (glbLoaded && catLoaded && btn) { btn.disabled = false; btn.innerHTML = '▶ &nbsp;START FISHING'; }
+  if (glbLoaded && catLoaded && btn) { btn.disabled = false; btn.innerHTML = '▶ &nbsp;START FISHING'; loadLegendaryFish(); }
 }
 
 let catLoaded = false, catError = null, catMode = 'idle';
@@ -1049,11 +1049,48 @@ function initShowcase() {
   const key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(2, 3, 4); showcaseScene.add(key);
   const rim = new THREE.DirectionalLight(0x88aaff, 0.7); rim.position.set(-3, 1, -2); showcaseScene.add(rim);
 }
+// Meshy Ikan Cahaya GLB (Dell, 2026-12-05): the legendary fish is a real
+// Meshy 3D model (ikan-cahaya-2k.glb, 12.7 MB, 69k faces — optimised from
+// the 77 MB / 1.38M-face original with gltf-transform: weld + simplify
+// ratio 0.05 + resize textures to 2K). It loads in the background AFTER
+// Boy & Annisa finish (so it never slows the loading screen), and is shown
+// in the catch showcase instead of the procedural fish when a legendary is
+// caught. Until it finishes loading, a legendary shows the procedural
+// gold fish (same as before).
+let fishGLB = null; // cached, scaled + centred Meshy fish scene (or null)
+function loadLegendaryFish() {
+  if (fishGLB || loadLegendaryFish.started) return;
+  loadLegendaryFish.started = true;
+  new GLTFLoader().load('./ikan-cahaya-2k.glb', (gltf) => {
+    const fish = gltf.scene;
+    // Recentre + scale: the model is 0.16 m long (along Z), 0.12 m tall.
+    // Centre it on the origin and scale its length to ~3.6 (same screen
+    // size as the procedural showcase fish), then turn it so its length
+    // lies along X like the procedural fish.
+    const box = new THREE.Box3().setFromObject(fish);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const s = 3.6 / Math.max(size.x, size.y, size.z);
+    fish.scale.setScalar(s);
+    fish.position.sub(center.clone().multiplyScalar(s));
+    fish.rotation.y = Math.PI / 2; // length (Z) -> X
+    fishGLB = fish;
+  }, undefined, () => { /* keep the procedural fish on load failure */ });
+}
 function showShowcaseFish(f) {
   initShowcase();
   if (showcaseFish) showcaseScene.remove(showcaseFish);
-  showcaseFish = makeShowcaseFish(f.color, 1.5, f.legendary ? 0xffc400 : 0);
-  showcaseFish.rotation.y = -0.5; // slight angle so the body reads in 3D
+  if (f.legendary && fishGLB) {
+    // Real Meshy fish: wrap it in a group so the spin (rotation.y on the
+    // group) does not fight the fish's own PI/2 orientation.
+    const g = new THREE.Group();
+    g.add(fishGLB.clone());
+    g.rotation.y = -0.5; // slight angle so the body reads in 3D
+    showcaseFish = g;
+  } else {
+    showcaseFish = makeShowcaseFish(f.color, 1.5, f.legendary ? 0xffc400 : 0);
+    showcaseFish.rotation.y = -0.5; // slight angle so the body reads in 3D
+  }
   showcaseScene.add(showcaseFish);
 }
 for (let i = 0; i < 10; i++) {

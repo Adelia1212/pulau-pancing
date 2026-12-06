@@ -725,6 +725,21 @@ check('showcase fish has its own renderer/scene/camera on the panel canvas (360x
   html.includes('new THREE.PerspectiveCamera(45, 360 / 220, 0.1, 50)'));
 check('showCatch builds the 3D fish from the caught species (colour + legendary glow)',
   html.includes('showShowcaseFish(f);') && html.includes("showcaseFish = makeShowcaseFish(f.color, 1.5, f.legendary ? 0xffc400 : 0);"));
+check('legendary fish is the real Meshy 3D model (ikan-cahaya-2k.glb) in the showcase, procedural otherwise',
+  html.includes("new GLTFLoader().load('./ikan-cahaya-2k.glb'") &&
+  html.includes('if (f.legendary && fishGLB)') &&
+  html.includes('g.add(fishGLB.clone());') &&
+  html.includes("showcaseFish = makeShowcaseFish(f.color, 1.5, f.legendary ? 0xffc400 : 0);"));
+check('Meshy fish loads in the background after Boy & Annisa (never blocks the loading screen)',
+  html.includes('function loadLegendaryFish()') &&
+  html.includes('loadLegendaryFish();') &&
+  html.includes("if (glbLoaded && catLoaded && btn) { btn.disabled = false; btn.innerHTML = '▶ &nbsp;START FISHING'; loadLegendaryFish(); }"));
+check('Meshy fish is centred + scaled to the same screen size as the procedural fish (Box3, length ~3.6)',
+  html.includes('const box = new THREE.Box3().setFromObject(fish);') &&
+  html.includes('const s = 3.6 / Math.max(size.x, size.y, size.z);') &&
+  html.includes('fish.rotation.y = Math.PI / 2;'));
+check('Meshy fish spins in a group so the spin does not fight its own orientation',
+  html.includes('const g = new THREE.Group();') && html.includes('g.add(fishGLB.clone());') && html.includes('showcaseFish = g;'));
 check('showcase fish spins slowly while the showcase is open (rendered in the main loop)',
   html.includes("if (S.fishState === 'caught' && showcaseFish && showcaseRenderer)") &&
   html.includes('showcaseFish.rotation.y += dt * 0.6') &&
