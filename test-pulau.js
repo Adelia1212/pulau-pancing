@@ -243,9 +243,22 @@ check('autotest covers the boat (board, sail, fish from the boat, get off)',
 // is parked on the beach near the pier. Board it (E / 🚗 button), drive
 // car-style (W throttle, S reverse, A/D steer) on LAND between the city and
 // the sea, get off anywhere on land (no mooring — it's a car, not a boat).
-check('car: Meshy pickup GLB loads in the background once the characters are in',
+check('car: Meshy pickup GLB is IN the loading menu (Dell 2026-12-05: "kamu lupa masukan mobilnya ke menu loading awal game?") — Boy + Annisa + Mobil download before PLAY, START waits for all three',
   html.includes('function loadCar()') && html.includes("new GLTFLoader().load('./car-pickup-2k.glb'") &&
-  html.includes("loadLegendaryFish(); loadCar();"));
+  html.includes('const loadFrac = { boy: 0, cat: 0, car: 0 };') &&
+  html.includes('let carLoaded = false, carError = null;') &&
+  html.includes("const pct = Math.round(((loadFrac.boy + loadFrac.cat + loadFrac.car) / 3) * 100);") &&
+  html.includes("'Mengunduh Boy, Annisa & Mobil… ' + pct + '%'") &&
+  html.includes('if (glbLoaded && catLoaded && carLoaded && btn)') &&
+  html.includes('carLoaded = true; loadFrac.car = 1; updateLoadUI();') &&
+  html.includes("loadFrac.car = e.loaded / e.total; updateLoadUI();") &&
+  html.includes('carError = String(err && err.message || err); updateLoadUI();'));
+check('car starts downloading at once with the characters (not after they finish) — the parallel call is a top-level call, not inside updateLoadUI',
+  html.includes('loadCar(); loadLegendaryFish();') &&
+  !html.includes("btn.innerHTML = '▶ &nbsp;START FISHING'; loadLegendaryFish(); loadCar();"));
+check('car hint + boarding refuse a ghost car (only promise/board when the GLB has loaded)',
+  html.includes("if (!carGLB) { toast('Mobil masih dimuat, tunggu sebentar 🚗'); return; }") &&
+  html.includes("else if (!S.onCar && nearCar()) $('hint').textContent = carGLB ? '🚗 Press E to drive the car — city to sea!' : '🚗 Mobil sedang dimuat, tunggu sebentar…';"));
 check('car: parked on the beach near the pier, facing the city (x 10, z 925, heading PI)',
   html.includes('x: 10, z: 925, heading: Math.PI') && html.includes('homeX: 10, homeZ: 925'));
 check('car: scaled to a real pickup (~4.4 m) and centred on its group',
@@ -882,10 +895,11 @@ check('legendary fish is the real Meshy 3D model (ikan-cahaya-2k.glb) in the sho
   html.includes('if (f.legendary && fishGLB)') &&
   html.includes('g.add(fishGLB.clone());') &&
   html.includes("showcaseFish = makeShowcaseFish(f.color, 1.5, f.legendary ? 0xffc400 : 0);"));
-check('Meshy fish loads in the background after Boy & Annisa (never blocks the loading screen)',
+check('Meshy fish loads in the background (never blocks the loading screen) — it starts in parallel with the characters, but START does not wait for it',
   html.includes('function loadLegendaryFish()') &&
-  html.includes('loadLegendaryFish();') &&
-  html.includes("if (glbLoaded && catLoaded && btn) { btn.disabled = false; btn.innerHTML = '▶ &nbsp;START FISHING'; loadLegendaryFish(); loadCar(); }"));
+  html.includes('loadCar(); loadLegendaryFish();') &&
+  !html.includes('fishLoaded') &&
+  !html.includes("btn.innerHTML = '▶ &nbsp;START FISHING'; loadLegendaryFish(); loadCar();"));
 check('Meshy fish is centred + scaled to the same screen size as the procedural fish (Box3, length ~3.6)',
   html.includes('const box = new THREE.Box3().setFromObject(fish);') &&
   html.includes('const s = 3.6 / Math.max(size.x, size.y, size.z);') &&

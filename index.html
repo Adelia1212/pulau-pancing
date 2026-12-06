@@ -508,7 +508,8 @@ function loadCar() {
     makeCarWheel(1.047, -0.699, -0.635, false);
     makeCarWheel(1.047, -0.699, 0.635, false);
     carGLB = c;
-  }, undefined, () => { /* the car stays unloaded on failure — drive later */ });
+    carLoaded = true; loadFrac.car = 1; updateLoadUI();
+  }, (e) => { if (e.total > 0) { loadFrac.car = e.loaded / e.total; updateLoadUI(); } }, (err) => { carError = String(err && err.message || err); updateLoadUI(); });
 }
 
 window.addEventListener('error', (e) => { S.errors.push(String(e.message || e.error)); });
@@ -1423,15 +1424,16 @@ let catPawOffset = 0; // group origin sits this far above the paws (measured at 
    while the download runs. (Called only from async load callbacks, which
    run after this whole module has evaluated, so the `let` flags below
    are initialized by then.) */
-const loadFrac = { boy: 0, cat: 0 };
+const loadFrac = { boy: 0, cat: 0, car: 0 };
+let carLoaded = false, carError = null;
 function updateLoadUI() {
-  const pct = Math.round(((loadFrac.boy + loadFrac.cat) / 2) * 100);
+  const pct = Math.round(((loadFrac.boy + loadFrac.cat + loadFrac.car) / 3) * 100);
   const fill = $('load-fill'), txt = $('load-text'), btn = $('start-btn');
   if (fill) fill.style.width = pct + '%';
-  const err = glbError || catError;
-  if (err) { if (txt) txt.textContent = 'Gagal memuat karakter — periksa koneksi lalu refresh halaman'; return; }
-  if (txt) txt.textContent = (glbLoaded && catLoaded) ? 'Karakter siap! 🎣' : 'Mengunduh Boy & Annisa… ' + pct + '%';
-  if (glbLoaded && catLoaded && btn) { btn.disabled = false; btn.innerHTML = '▶ &nbsp;START FISHING'; loadLegendaryFish(); loadCar(); }
+  const err = glbError || catError || carError;
+  if (err) { if (txt) txt.textContent = 'Gagal memuat — periksa koneksi lalu refresh halaman'; return; }
+  if (txt) txt.textContent = (glbLoaded && catLoaded && carLoaded) ? 'Siap! 🎣' : 'Mengunduh Boy, Annisa & Mobil… ' + pct + '%';
+  if (glbLoaded && catLoaded && carLoaded && btn) { btn.disabled = false; btn.innerHTML = '▶ &nbsp;START FISHING'; }
 }
 
 let catLoaded = false, catError = null, catMode = 'idle';
@@ -1604,6 +1606,10 @@ function loadLegendaryFish() {
     fishGLB = fish;
   }, undefined, () => { /* keep the procedural fish on load failure */ });
 }
+// Start the car + legendary fish downloads NOW, in parallel with Boy &
+// Annisa — NOT after they finish (Dell 2026-12-05: the car was a ghost,
+// the hint said 'Press E' but the 18.9 MB GLB had not even started).
+loadCar(); loadLegendaryFish();
 function showShowcaseFish(f) {
   initShowcase();
   if (showcaseFish) showcaseScene.remove(showcaseFish);
@@ -2630,6 +2636,7 @@ function boardCar() {
   if (S.onCar || !S.started || S.paused) return;
   if (S.fishState !== 'idle') { toast('Tarik dulu ikannya sebelum naik mobil! 🎣'); return; }
   if (!nearCar()) { toast('Jalan ke mobil di pantai dulu! 🚗'); return; }
+  if (!carGLB) { toast('Mobil masih dimuat, tunggu sebentar 🚗'); return; }
   S.onCar = true;
   car.speed = 0; car.turn = 0;
   // Boy stands in the truck bed (1.15 m behind the centre — the rear of
@@ -3767,7 +3774,7 @@ function animate() {
     $('cast-prompt').classList.toggle('hidden', !inZone);
     if (S.fishState === 'idle' && !S.currentSpot) {
       if (!S.onBoat && nearBoat()) $('hint').textContent = '⛵ Press E to board the boat — sail out to sea and fish!';
-      else if (!S.onCar && nearCar()) $('hint').textContent = '🚗 Press E to drive the car — city to sea!';
+      else if (!S.onCar && nearCar()) $('hint').textContent = carGLB ? '🚗 Press E to drive the car — city to sea!' : '🚗 Mobil sedang dimuat, tunggu sebentar…';
       else {
       let best = null, bestD = Infinity;
       for (const sp of SPOTS) {
