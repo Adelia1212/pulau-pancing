@@ -84,11 +84,15 @@ check('PERMANENT DAYTIME (Dell 2026-12-05: no night, day forever — the sea onl
 check('T key no longer skips time (clock is frozen)', !html.includes('S.time = (S.time + 1 / 24)') && html.includes('Always daytime now'));
 check('lights go cool blue at night (fixed warm hemi/fill washed the dark water maroon)', html.includes('hemi.color.set(0xffd9a0).lerp(NIGHT_BLUE, nightK)') && html.includes('fillLight.color.set(0xffb0a8).lerp(NIGHT_BLUE, nightK)') && html.includes('sun.color.set(0xffb347).lerp(NIGHT_BLUE, nightK)'));
 check('nightK defined once, before the lights use it', (html.match(/const nightK =/g) || []).length === 1);
-check('water ignores fog (fog painted the far sea pink/orange/purple — Dell saw it live 2026-12-05)', html.includes('color: 0x1f7fc8, transparent: true, opacity: 0.85, shininess: 140, specular: 0xffc46b, fog: false')); 
+check('water ignores fog (fog painted the far sea pink/orange/purple — Dell saw it live 2026-12-05)', html.includes('color: 0x1f7fc8, transparent: true, opacity: 0.85, shininess: 140, specular: 0xd6ecff, fog: false'));
+check('morning palette PINNED: frozen 09:36 (t=0.40) must be pure MORNING, not 37% lerped toward SUNSET (Dell screenshot 2026-12-05: 09:36 live but sky orange, sea purple)', (html.match(/label: '☀️ MORNING'/g) || []).length >= 2 && html.includes("{ t: 0.45, top: 0x5a7ab8"));
+check('water specular is COOL pale blue, not warm orange (orange specular 0xffc46b + warm lights washed the blue sea purple at 09:36 — Dell screenshot 2026-12-05)', !html.includes('specular: 0xffc46b'));
+check('sun climbs HIGH in the morning (old: z=-300, y 6..51, only ~8 degrees up at 09:36 so the scene read as sunset — Dell screenshot 2026-12-05)', html.includes('10 + elev * 90, -180') && html.includes('.setZ(-181)'));
+check('sun glow follows the disc (not left behind at z=-301)', !html.includes('.setZ(-301)'));
 check('waves are 4 layered directional swells (real ocean, not 2 flat ripples)', ['* 0.42', '* 0.26', '* 0.12', '* 0.05'].every((a) => html.includes(a)) && !html.includes('Math.sin(x * 0.08 + elapsed * 0.9)'));
 check('vertex loop uses the single waveHeight formula (foam/boat/bobber ride the same waves)', html.includes('pos.array[i * 3 + 2] = waveHeight(x, -y);'));
 check('water is see-through (underwater visible)', html.includes('opacity: 0.85'));
-check('low sunset sun in frame', html.includes('elev * 45'));
+check('low sunset sun in frame', html.includes('elev * 90'));
 check('lighthouse present', html.includes('lighthouse') && html.includes('lighthouseBeam'));
 check('distant islands with houses', html.includes('distantIsland') && html.includes('tinyHouse'));
 check('seaweed silhouettes', html.includes('seaweeds') && html.includes('0x5a3a72'));

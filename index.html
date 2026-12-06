@@ -568,7 +568,7 @@ let cloudMat = null;
    diterangin supaya tetap kebaca biru di cahaya redup. */
 const waterGeo = new THREE.PlaneGeometry(500, 500, 96, 96);
 waterGeo.rotateX(-Math.PI / 2);
-const waterMat = new THREE.MeshPhongMaterial({ color: 0x1f7fc8, transparent: true, opacity: 0.85, shininess: 140, specular: 0xffc46b, fog: false });
+const waterMat = new THREE.MeshPhongMaterial({ color: 0x1f7fc8, transparent: true, opacity: 0.85, shininess: 140, specular: 0xd6ecff, fog: false });
 const water = new THREE.Mesh(waterGeo, waterMat);
 water.position.y = -2.2;
 scene.add(water);
@@ -1887,6 +1887,12 @@ const PALETTES = [
   { t: 0.00, top: 0x0b1030, mid: 0x141a40, hor: 0x1a2350, sun: 0x223366, water: 0x1d4a7a, label: '🌙 NIGHT', fog: 0x0b1030 },
   { t: 0.208, top: 0x4a2a7a, mid: 0xff8fa8, hor: 0xff9a5a, sun: 0xffb347, water: 0x4a8ec8, label: '🌅 DAWN', fog: 0xd88a6a },
   { t: 0.292, top: 0x5a7ab8, mid: 0x9ab8d8, hor: 0xffd9a0, sun: 0xffe9a8, water: 0x2f8fd8, label: '☀️ MORNING', fog: 0x9fc3d8 },
+  // Second MORNING stop (Dell 2026-12-05): the clock is frozen at 09:36
+  // (t = 0.40), and paletteAt lerps between stops — with only one MORNING
+  // stop, 09:36 was already 37% lerped toward SUNSET, so the "morning"
+  // sky read orange/purple and the sea washed warm. A second identical
+  // MORNING stop at 0.45 pins the frozen time to pure morning.
+  { t: 0.45, top: 0x5a7ab8, mid: 0x9ab8d8, hor: 0xffd9a0, sun: 0xffe9a8, water: 0x2f8fd8, label: '☀️ MORNING', fog: 0x9fc3d8 },
   { t: 0.583, top: 0x5a2a8c, mid: 0xe87a9e, hor: 0xff8a3d, sun: 0xffd94a, water: 0x1f7fc8, label: '🌇 SUNSET', fog: 0xff9a6a },
   { t: 0.729, top: 0x2a1a5e, mid: 0x9a4a7e, hor: 0xc85a8c, sun: 0xff8c5a, water: 0x2a6cb8, label: '🌆 DUSK', fog: 0x7a4a7a },
   { t: 0.833, top: 0x0b1030, mid: 0x141a40, hor: 0x2a1a4d, sun: 0x223366, water: 0x1d4a7a, label: '🌙 NIGHT', fog: 0x0b1030 },
@@ -1939,9 +1945,13 @@ function updateSky(dt) {
   sun.color.set(0xffb347).lerp(NIGHT_BLUE, nightK);
   fillLight.color.set(0xffb0a8).lerp(NIGHT_BLUE, nightK);
   fillLight.intensity = 0.35 * (1 - nightK * 0.7);
-  const sunPos = new THREE.Vector3(0, 6 + elev * 45, -300);
+  // Sun disc high in the morning sky (Dell 2026-12-05): it used to sit at
+  // z = -300 with y only 6..51, so even at 09:36 "morning" it hugged the
+  // horizon at ~8 degrees and the whole scene read as sunset. Now it
+  // climbs to ~25 degrees by mid-morning (still low at dawn/dusk).
+  const sunPos = new THREE.Vector3(0, 10 + elev * 90, -180);
   sunDisc.position.copy(sunPos);
-  sunGlow.position.copy(sunPos).setZ(-301);
+  sunGlow.position.copy(sunPos).setZ(-181);
   skyUniforms.sunDir.value.copy(sunPos).normalize();
   sun.position.set(0, Math.max(elev * 120, 10), -60);
   sun.intensity = elev > 0.05 ? 2.0 : 0.12;
