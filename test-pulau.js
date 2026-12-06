@@ -900,6 +900,13 @@ check('Meshy fish loads in the background (never blocks the loading screen) — 
   html.includes('loadCar(); loadLegendaryFish();') &&
   !html.includes('fishLoaded') &&
   !html.includes("btn.innerHTML = '▶ &nbsp;START FISHING'; loadLegendaryFish(); loadCar();"));
+check('loading screen can never freeze from a not-yet-declared flag (Dell 2026-12-05: "kesalahan yang sama", loading stuck at 0%) — ALL loading flags declared together up front, static text matches the live text',
+  html.includes('<div id="load-text">Mengunduh Boy, Annisa &amp; Mobil… 0%</div>') &&
+  html.includes('let carLoaded = false, carError = null;') &&
+  html.includes('let glbLoaded = false, glbError = null;') &&
+  (html.match(/let glbLoaded/g) || []).length === 1 &&
+  html.indexOf('let glbLoaded') < html.indexOf('function updateLoadUI') &&
+  html.indexOf('let glbLoaded') < html.indexOf('loadCar(); loadLegendaryFish();'));
 check('Meshy fish is centred + scaled to the same screen size as the procedural fish (Box3, length ~3.6)',
   html.includes('const box = new THREE.Box3().setFromObject(fish);') &&
   html.includes('const s = 3.6 / Math.max(size.x, size.y, size.z);') &&

@@ -186,7 +186,7 @@
   <button id="start-btn" disabled>⏳ Memuat karakter…</button>
   <div id="load-wrap">
     <div id="load-bar"><div id="load-fill"></div></div>
-    <div id="load-text">Mengunduh Boy &amp; Annisa… 0%</div>
+    <div id="load-text">Mengunduh Boy, Annisa &amp; Mobil… 0%</div>
   </div>
   <div id="controls-box">
     <b>WASD / Arrow keys</b> — walk (hold a key, he keeps walking) &nbsp;·&nbsp; <b>Shift</b> — run<br>
@@ -1576,7 +1576,10 @@ let catPawOffset = 0; // group origin sits this far above the paws (measured at 
    run after this whole module has evaluated, so the `let` flags below
    are initialized by then.) */
 const loadFrac = { boy: 0, cat: 0, car: 0 };
+// ALL loading state lives here, together, before any loader runs —
+// updateLoadUI can never hit a not-yet-declared flag (Dell 2026-12-05).
 let carLoaded = false, carError = null;
+let glbLoaded = false, glbError = null;
 function updateLoadUI() {
   const pct = Math.round(((loadFrac.boy + loadFrac.cat + loadFrac.car) / 3) * 100);
   const fill = $('load-fill'), txt = $('load-text'), btn = $('start-btn');
@@ -2409,7 +2412,6 @@ function spawnRipple(x, z, color) {
    Fisherman — Meshy Pro GLB (Ultra 4K, rigged, Mixamo)
    ================================================================ */
 let fisherman = null, mixer = null, anims = {}, headBone = null, neckBone = null;
-let glbLoaded = false, glbError = null;
 // Procedural idle pose (arms down at his sides) — the GLB's bind pose is a
 // T-pose and it has no idle clip, so idle used to show the T-pose. These
 // target rotations were measured from the bind pose in headless Chrome
