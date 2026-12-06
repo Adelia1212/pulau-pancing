@@ -268,7 +268,7 @@ check('car: only drives while the line is NOT out (park to fish)',
   html.includes("const canDrive = S.fishState === 'idle'"));
 check('car: blocked by the sea / the pier / solid obstacles (trees, rocks, hut, poles)',
   html.includes('function carCanGo(x, z)') && html.includes('groundHeight(x, z) <= -2.2') &&
-  html.includes('Math.abs(x) <= 2.2 && z >= PIER.z0 - 0.5') && html.includes('if (obstacleAt(x, z)) return false;'));
+  html.includes('Math.abs(x) <= 2.2 && z >= PIER.z0 - 0.5') && html.includes('if (ob && ob !== carObstacle) return false;'));
 check('car: get off anywhere on land (no mooring — steps off to the right of the car)',
   html.includes('function disembarkCar()') && html.includes('const rx = Math.cos(car.heading)') &&
   html.includes('S.pos.set(dx, groundY(dx, dz), dz);') && !html.includes('car.homeX, car.homeZ) > 10'));
@@ -338,6 +338,16 @@ check('car wheels turn with distance driven and front wheels steer',
   html.includes('wheelAngle += (car.speed * dt) / WHEEL_R;') &&
   html.includes('w.spin.rotation.z = wheelAngle;') &&
   html.includes('if (w.isFront) w.steer.rotation.y = car.turn * 0.4;'));
+// ---- car blocked by its own obstacle (2026-12-05, Dell: wheels spin but the
+// car stays put, can't go forward or back) ----
+// The "solid everything" fix put the car's own obstacle (r 2.5 m, riding with
+// the car) into the obstacles list, and carCanGo checked ALL of them — so
+// every step landed inside the car's own obstacle and it could never move.
+// carCanGo must ignore the car's own obstacle (it still blocks everyone else).
+check('car is not blocked by its own obstacle (carCanGo ignores carObstacle)',
+  html.includes('const ob = obstacleAt(x, z);') &&
+  html.includes('if (ob && ob !== carObstacle) return false;') &&
+  !html.includes('if (obstacleAt(x, z)) return false; // trees, rocks, hut, poles, buildings, the car itself is not in here'));
 // ---- beachgoers (2026-12-05, Dell: crowded beach, sunbathing + chatting,
 // umbrellas, men AND women) ----
 // 14 procedural people (6 lying on towels, 4 standing chatting, 4 sitting

@@ -3103,7 +3103,12 @@ function carCanGo(x, z) {
   // stay on land (not the sea, not the pier), clear of solid obstacles
   if (groundHeight(x, z) <= -2.2) return false; // the sea
   if (Math.abs(x) <= 2.2 && z >= PIER.z0 - 0.5 && z <= DOCK_EDGE_Z) return false; // the pier (too narrow for a car)
-  if (obstacleAt(x, z)) return false; // trees, rocks, hut, poles, buildings, the car itself is not in here (it moves)
+  // trees, rocks, hut, poles, buildings, beachgoers — but NOT the car's OWN
+  // obstacle (it rides with the car, radius 2.5 m, so every step lands inside
+  // it; the old check blocked the car against itself and it could never move
+  // — wheels spun, car stayed put. Dell, 2026-12-05)
+  const ob = obstacleAt(x, z);
+  if (ob && ob !== carObstacle) return false;
   // Don't drive up cliffs either (a car can't climb a near-vertical wall)
   if (groundHeight(x, z) - groundHeight(car.x, car.z) > 2) return false;
   return true;
