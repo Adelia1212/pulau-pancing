@@ -1149,32 +1149,517 @@ let lighthouse = null, lighthouseBeam = null;
 // ChatGPT island) — they sat at radius ~100-150 from the origin, inside
 // the new island now. The island + its forest ARE the horizon. (Their
 // tinyHouse/palmTree/distantIsland helpers are removed too.)
-// the little blue fishing boat — RIDEABLE (Dell 2026-12-05): moored
-// beside the pier end, board it (E / ⛵) and sail out to sea. Scaled up
-// 1.3x so Boy + Annisa fit on the open deck; the cabin moved to the stern
-// so the middle/bow deck stays open for them to stand on.
+// ============================================================
+// FISHING SURVIVAL - REALISTIC MODERN FISHING BOAT
+// Desain perahu dari ChatGPT (Dell, 2026-12-05) — pengganti
+// desain perahu lama. Sistem perahunya (naik/berlayar/mancing)
+// TIDAK berubah; yang diganti hanya mesh perahunya.
+// Dua penyesuaian integrasi (dicatat di tempatnya):
+//  - metal metalness 0.8 -> 0.3: game ini tidak punya environment
+//    map, jadi metal 0.8 jadi hitam; 0.3 baru kelihatan perak.
+//  - moorRing radius 3.2 -> 5.0: perahu baru panjangnya 8,3 m,
+//    cincin 3,2 m malah ketutup lambung.
+// ============================================================
+
 const distantBoat = new THREE.Group();
-{
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(4.5, 1.4, 2), new THREE.MeshLambertMaterial({ color: 0x2a6ab8 }));
-  hull.position.y = 0.4; distantBoat.add(hull);
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(2, 1.4, 1.6), new THREE.MeshLambertMaterial({ color: 0xfff2e0 }));
-  cabin.position.set(-1.2, 1.8, 0); distantBoat.add(cabin);
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 4.5, 6), new THREE.MeshLambertMaterial({ color: 0x4a3220 }));
-  mast.position.set(1.2, 3, 0); distantBoat.add(mast);
-  distantBoat.scale.setScalar(1.3);
-  // moored at the pier end (deep water, seabed -12) — hull low enough that
-  // it stays in the water even at a wave trough
-  distantBoat.position.set(PIER.moorX, -2.7, PIER.moorZ);
-  distantBoat.rotation.y = -Math.PI / 2; // moored heading 0 (forward +Z, away from the pier)
-  scene.add(distantBoat);
+
+const boatMaterials = {
+  hull: new THREE.MeshStandardMaterial({
+    color: 0x123f68,
+    roughness: 0.38,
+    metalness: 0.18
+  }),
+
+  hullTop: new THREE.MeshStandardMaterial({
+    color: 0xf1f3ed,
+    roughness: 0.48
+  }),
+
+  deck: new THREE.MeshStandardMaterial({
+    color: 0xc4a77a,
+    roughness: 0.9
+  }),
+
+  cabin: new THREE.MeshStandardMaterial({
+    color: 0xf4f3eb,
+    roughness: 0.5
+  }),
+
+  glass: new THREE.MeshStandardMaterial({
+    color: 0x356f8c,
+    roughness: 0.15,
+    metalness: 0.35
+  }),
+
+  rubber: new THREE.MeshStandardMaterial({
+    color: 0x202a30,
+    roughness: 0.95
+  }),
+
+  metal: new THREE.MeshStandardMaterial({
+    color: 0x9da9ae,
+    metalness: 0.3, // INTEGRASI: 0.8 -> 0.3 (tanpa env map, metal 0.8 jadi hitam)
+    roughness: 0.3
+  }),
+
+  wood: new THREE.MeshStandardMaterial({
+    color: 0x795638,
+    roughness: 0.85
+  }),
+
+  red: new THREE.MeshStandardMaterial({
+    color: 0xd83232
+  }),
+
+  green: new THREE.MeshStandardMaterial({
+    color: 0x32c76a
+  }),
+
+  light: new THREE.MeshStandardMaterial({
+    color: 0xffe8a6,
+    emissive: 0xffbb55,
+    emissiveIntensity: 0.6
+  })
+};
+
+
+// Helper membuat mesh dan bayangan
+function addBoatPart(geometry, material, x, y, z) {
+  const mesh = new THREE.Mesh(geometry, material);
+
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+
+  distantBoat.add(mesh);
+
+  return mesh;
 }
-// mooring ring — marks where the boat lives, so the player can find his
-// way back to the pier to get off
-const moorRing = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.12, 8, 40),
-  new THREE.MeshBasicMaterial({ color: 0x7fd4ff, transparent: true, opacity: 0.7 }));
+
+
+// ------------------------------------------------------------
+// 1. LAMBUNG KAPAL - BENTUK MERUNCING
+// Sumbu X = arah depan kapal
+// ------------------------------------------------------------
+
+const hullSections = [
+  [-3.2, 0.85],
+  [-2.6, 1.05],
+  [-1.7, 1.2],
+  [-0.5, 1.28],
+  [0.8, 1.2],
+  [1.8, 0.9],
+  [2.7, 0.45],
+  [3.2, 0.04]
+];
+
+const hullVertices = [];
+const hullIndices = [];
+
+for (const [x, width] of hullSections) {
+  hullVertices.push(
+    x, 0.95, -width,
+    x, -0.05, -width * 0.82,
+    x, -0.42, 0,
+    x, -0.05, width * 0.82,
+    x, 0.95, width
+  );
+}
+
+for (let i = 0; i < hullSections.length - 1; i++) {
+  for (let j = 0; j < 4; j++) {
+    const a = i * 5 + j;
+    const b = a + 5;
+
+    hullIndices.push(
+      a, b, a + 1,
+      a + 1, b, b + 1
+    );
+  }
+}
+
+const hullGeometry = new THREE.BufferGeometry();
+
+hullGeometry.setAttribute(
+  "position",
+  new THREE.Float32BufferAttribute(hullVertices, 3)
+);
+
+hullGeometry.setIndex(hullIndices);
+hullGeometry.computeVertexNormals();
+
+addBoatPart(
+  hullGeometry,
+  boatMaterials.hull,
+  0, 0, 0
+);
+
+
+// Garis putih bagian atas lambung
+const hullStripe = new THREE.Mesh(
+  new THREE.BoxGeometry(4.8, 0.09, 2.25),
+  boatMaterials.hullTop
+);
+
+hullStripe.position.set(-0.15, 0.91, 0);
+hullStripe.castShadow = true;
+distantBoat.add(hullStripe);
+
+
+// ------------------------------------------------------------
+// 2. DEK KAPAL
+// ------------------------------------------------------------
+
+addBoatPart(
+  new THREE.BoxGeometry(5.5, 0.12, 1.95),
+  boatMaterials.deck,
+  -0.05,
+  0.88,
+  0
+);
+
+
+// Area dek depan untuk Boy dan Annisa
+addBoatPart(
+  new THREE.BoxGeometry(2.1, 0.08, 1.8),
+  boatMaterials.deck,
+  1.65,
+  0.99,
+  0
+);
+
+
+// ------------------------------------------------------------
+// 3. KABIN BELAKANG
+// ------------------------------------------------------------
+
+const cabinBase = addBoatPart(
+  new THREE.BoxGeometry(1.75, 1.25, 1.65),
+  boatMaterials.cabin,
+  -1.65,
+  1.65,
+  0
+);
+
+
+// Atap kabin
+addBoatPart(
+  new THREE.BoxGeometry(2.05, 0.16, 1.95),
+  boatMaterials.hullTop,
+  -1.65,
+  2.34,
+  0
+);
+
+
+// Kaca depan kabin
+const frontWindow = addBoatPart(
+  new THREE.BoxGeometry(0.08, 0.58, 1.3),
+  boatMaterials.glass,
+  -0.76,
+  1.82,
+  0
+);
+
+
+// Kaca samping kabin kiri dan kanan
+for (const side of [-1, 1]) {
+  const windowSide = addBoatPart(
+    new THREE.BoxGeometry(0.72, 0.55, 0.06),
+    boatMaterials.glass,
+    -1.65,
+    1.82,
+    side * 0.84
+  );
+}
+
+
+// ------------------------------------------------------------
+// 4. KEMUDI DAN DASHBOARD
+// ------------------------------------------------------------
+
+addBoatPart(
+  new THREE.BoxGeometry(0.65, 0.55, 0.75),
+  boatMaterials.hullTop,
+  -0.25,
+  1.3,
+  0
+);
+
+
+// Tiang kemudi
+const steeringColumn = addBoatPart(
+  new THREE.CylinderGeometry(0.07, 0.07, 0.45, 12),
+  boatMaterials.metal,
+  0.0,
+  1.65,
+  0
+);
+
+
+// Roda kemudi
+const steeringWheel = addBoatPart(
+  new THREE.TorusGeometry(0.22, 0.035, 8, 20),
+  boatMaterials.rubber,
+  0.0,
+  1.88,
+  0
+);
+
+steeringWheel.rotation.x = Math.PI / 2;
+
+
+// Kursi pengemudi
+addBoatPart(
+  new THREE.BoxGeometry(0.65, 0.15, 0.65),
+  boatMaterials.wood,
+  -0.35,
+  1.2,
+  0.75
+);
+
+addBoatPart(
+  new THREE.BoxGeometry(0.65, 0.65, 0.12),
+  boatMaterials.wood,
+  -0.35,
+  1.52,
+  1.0
+);
+
+
+// ------------------------------------------------------------
+// 5. PAGAR DEK / RAILING
+// ------------------------------------------------------------
+
+function addBoatRail(x1, z1, x2, z2) {
+  const start = new THREE.Vector3(x1, 1.48, z1);
+  const end = new THREE.Vector3(x2, 1.48, z2);
+
+  const direction = new THREE.Vector3().subVectors(end, start);
+  const length = direction.length();
+
+  const rail = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.035, 0.035, length, 8),
+    boatMaterials.metal
+  );
+
+  rail.position.copy(start).add(end).multiplyScalar(0.5);
+  rail.quaternion.setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0),
+    direction.normalize()
+  );
+
+  rail.castShadow = true;
+  distantBoat.add(rail);
+}
+
+
+// Pagar samping
+addBoatRail(-2.7, -0.9, 1.5, -0.9);
+addBoatRail(-2.7, 0.9, 1.5, 0.9);
+
+
+// Tiang pagar
+for (const x of [-2.7, -1.4, 0, 1.5]) {
+  for (const side of [-1, 1]) {
+    addBoatPart(
+      new THREE.CylinderGeometry(0.035, 0.035, 0.55, 8),
+      boatMaterials.metal,
+      x,
+      1.2,
+      side * 0.9
+    );
+  }
+}
+
+
+// ------------------------------------------------------------
+// 6. MESIN TEMPEL BELAKANG
+// ------------------------------------------------------------
+
+addBoatPart(
+  new THREE.BoxGeometry(0.55, 0.95, 0.7),
+  boatMaterials.rubber,
+  -3.15,
+  0.55,
+  0
+);
+
+
+// Tutup mesin
+addBoatPart(
+  new THREE.BoxGeometry(0.62, 0.55, 0.75),
+  boatMaterials.hullTop,
+  -3.15,
+  1.15,
+  0
+);
+
+
+// Poros mesin
+addBoatPart(
+  new THREE.CylinderGeometry(0.06, 0.06, 0.65, 10),
+  boatMaterials.metal,
+  -3.15,
+  0.1,
+  0
+);
+
+
+// Baling-baling
+const propeller = addBoatPart(
+  new THREE.BoxGeometry(0.55, 0.08, 0.12),
+  boatMaterials.metal,
+  -3.15,
+  -0.27,
+  0
+);
+
+const propellerBlade = addBoatPart(
+  new THREE.BoxGeometry(0.12, 0.08, 0.55),
+  boatMaterials.metal,
+  -3.15,
+  -0.27,
+  0
+);
+
+
+// ------------------------------------------------------------
+// 7. LAMPU NAVIGASI
+// ------------------------------------------------------------
+
+// Lampu merah kiri
+addBoatPart(
+  new THREE.SphereGeometry(0.09, 12, 8),
+  boatMaterials.red,
+  1.7,
+  1.2,
+  -0.85
+);
+
+// Lampu hijau kanan
+addBoatPart(
+  new THREE.SphereGeometry(0.09, 12, 8),
+  boatMaterials.green,
+  1.7,
+  1.2,
+  0.85
+);
+
+// Lampu kabin
+addBoatPart(
+  new THREE.SphereGeometry(0.1, 12, 8),
+  boatMaterials.light,
+  -1.65,
+  2.52,
+  0
+);
+
+
+// ------------------------------------------------------------
+// 8. PERLENGKAPAN NELAYAN
+// ------------------------------------------------------------
+
+// Pelampung kiri dan kanan
+for (const side of [-1, 1]) {
+  const buoy = addBoatPart(
+    new THREE.TorusGeometry(0.22, 0.07, 8, 16),
+    boatMaterials.red,
+    -0.6,
+    1.15,
+    side * 1.12
+  );
+
+  buoy.rotation.x = Math.PI / 2;
+}
+
+
+// Kotak penyimpanan ikan
+addBoatPart(
+  new THREE.BoxGeometry(0.75, 0.45, 0.7),
+  boatMaterials.hullTop,
+  1.0,
+  1.2,
+  -0.65
+);
+
+
+// Jaring ikan tergulung
+addBoatPart(
+  new THREE.CylinderGeometry(0.25, 0.25, 0.35, 12),
+  boatMaterials.wood,
+  0.4,
+  1.2,
+  0.65
+);
+
+
+// Jangkar kecil
+addBoatPart(
+  new THREE.TorusGeometry(0.18, 0.045, 8, 12),
+  boatMaterials.metal,
+  -2.8,
+  1.1,
+  -0.95
+);
+
+
+// ------------------------------------------------------------
+// 9. SKALA DAN POSISI
+// ------------------------------------------------------------
+
+// Panjang model diperbesar agar Boy dan Annisa punya ruang
+distantBoat.scale.setScalar(1.3);
+
+// Posisi sandar awal
+distantBoat.position.set(
+  PIER.moorX,
+  -2.7,
+  PIER.moorZ
+);
+
+// Arah depan kapal
+distantBoat.rotation.y = -Math.PI / 2;
+
+// Bayangan
+distantBoat.traverse((object) => {
+  if (object.isMesh) {
+    object.castShadow = true;
+    object.receiveShadow = true;
+  }
+});
+
+distantBoat.name = "BoyAnnisa_RealisticFishingBoat";
+
+scene.add(distantBoat);
+
+
+// ------------------------------------------------------------
+// 10. PENANDA TEMPAT SANDAR
+// ------------------------------------------------------------
+
+const moorRing = new THREE.Mesh(
+  new THREE.TorusGeometry(5.0, 0.12, 8, 40), // INTEGRASI: 3.2 -> 5.0 (perahu baru 8,3 m; cincin 3,2 m ketutup lambung)
+  new THREE.MeshBasicMaterial({
+    color: 0x7fd4ff,
+    transparent: true,
+    opacity: 0.7
+  })
+);
+
 moorRing.rotation.x = Math.PI / 2;
-moorRing.position.set(PIER.moorX, -2.0, PIER.moorZ);
+
+moorRing.position.set(
+  PIER.moorX,
+  -2.0,
+  PIER.moorZ
+);
+
 scene.add(moorRing);
+
+// ============================================================
+// END REALISTIC FISHING BOAT MODEL
+// ============================================================
 
 /* ---- Bobber + ripples ---- */
 const bobber = new THREE.Group();
@@ -1488,8 +1973,10 @@ function shortestAngle(a, b) { // smallest signed step from a to b, in [-PI, PI]
 }
 // ---- Rideable boat (Dell, 2026-12-05) ----
 function boatDeckY() {
-  // deck = hull top: group y (-2.7 + wave bob) + hull top (1.1 local * 1.3 scale)
-  return -2.7 + waveHeight(boat.x, boat.z) * 0.12 + 1.43;
+  // deck = front-deck top of the ChatGPT boat: group y (-2.7 + wave bob)
+  // + front deck top (1.03 local * 1.3 scale) — Boy + Annisa stand on the
+  // raised foredeck (was 1.43 for the old box-hull boat)
+  return -2.7 + waveHeight(boat.x, boat.z) * 0.12 + 1.34;
 }
 function boatCanGo(x, z) {
   // stay in the sea, inside the sailing area, clear of the pier, the
@@ -2366,12 +2853,12 @@ function animate() {
     // (No jaw animation — the cat's smile is sculpted; it talks via bubbles.)
     if (catLoaded) {
       if (S.onBoat) {
-        // Annisa rides on the boat deck next to Boy (0.9 m forward of the
-        // centre, 0.8 m to the left — on the open bow deck, clear of the
-        // cabin at the stern and the mast)
+        // Annisa rides on the foredeck next to Boy (2.2 m forward, 0.55 m
+        // to his right — on the open bow deck, clear of the ChatGPT boat's
+        // fish box, net and nav lights)
         const fx = Math.sin(boat.heading), fz = Math.cos(boat.heading);
         const rx = Math.cos(boat.heading), rz = -Math.sin(boat.heading);
-        catGroup.position.set(boat.x + fx * 0.9 - rx * 0.8, boatDeckY(), boat.z + fz * 0.9 - rz * 0.8);
+        catGroup.position.set(boat.x + fx * 2.2 + rx * 0.55, boatDeckY(), boat.z + fz * 2.2 + rz * 0.55);
         catGroup.rotation.y = boat.heading;
         playCatAnim('idle');
       } else {

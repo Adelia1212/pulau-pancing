@@ -185,14 +185,14 @@ check('fishing zones + zone disc + arrow (dock ring at the edge, radius 3; rock 
 check('cast prompt element + shown in zone', html.includes('id="cast-prompt"') && html.includes("const inZone = !!S.currentSpot"));
 check('cat follows faster than walk + teleports when >15 m behind', html.includes('dist > 15') && html.includes('Math.min(13, Math.max(7, dist * 0.9))'));
 check('boat seated low in the water (y -2.7, rides waveHeight) at the pier mooring',
-  html.includes('distantBoat.position.set(PIER.moorX, -2.7, PIER.moorZ)') && html.includes('waveHeight(boat.x, boat.z)'));
+  html.includes('PIER.moorX,') && html.includes('-2.7,') && html.includes('PIER.moorZ') && html.includes('waveHeight(boat.x, boat.z)'));
 // ---- rideable boat (2026-12-05, Dell: sail out to the middle of the sea and fish) ----
 // The little blue boat is moored beside the pier end (deep water, r=982,
 // seabed -12 — measured from the island module, not guessed). Board it
 // (E / ⛵ button), sail car-style (W throttle, S reverse, A/D steer), fish
 // from the deck anywhere at sea, get off only back at the pier.
 check('boat: moored beside the pier end in deep water (moorX 6, moorZ 982)',
-  html.includes('moorX: 6, moorZ: 982') && html.includes('distantBoat.position.set(PIER.moorX, -2.7, PIER.moorZ)'));
+  html.includes('moorX: 6, moorZ: 982') && html.includes('PIER.moorX,') && html.includes('PIER.moorZ'));
 check('boat: CFG speeds (max 8, reverse 2.5, turn 0.55)',
   html.includes('boatMaxSpeed: 8') && html.includes('boatReverseSpeed: 2.5') && html.includes('boatTurnRate: 0.55'));
 check('boat: board/disembark on E key + touch BOAT button',
@@ -218,13 +218,21 @@ check('boat: get off only at the mooring (sail back to the pier first)',
   html.includes('Math.hypot(boat.x - boat.homeX, boat.z - boat.homeZ) > 10') &&
   html.includes("toast('Terlalu jauh dari dermaga"));
 check('boat: Annisa rides on the deck with Boy (cat onBoat branch)',
-  html.includes('if (S.onBoat) {') && html.includes('catGroup.position.set(boat.x + fx * 0.9 - rx * 0.8'));
+  html.includes('if (S.onBoat) {') && html.includes('catGroup.position.set(boat.x + fx * 2.2 + rx * 0.55'));
 check('boat: idle pose applies while sailing (he stands, the boat moves — never T-pose)',
   html.includes("(!S.moving || S.onBoat)"));
 check('boat: wake ripple at the stern while moving',
   html.includes('spawnRipple(boat.x - Math.sin(boat.heading) * 2.5'));
 check('boat: mooring ring marks home so the player finds the way back',
-  html.includes('moorRing') && html.includes('TorusGeometry(3.2, 0.12, 8, 40)'));
+  html.includes('moorRing') && html.includes('TorusGeometry(5.0, 0.12, 8, 40)'));
+check('boat: ChatGPT realistic design (tapered BufferGeometry hull, cabin, wheel, outboard engine)',
+  html.includes('REALISTIC MODERN FISHING BOAT') && html.includes('hullSections') &&
+  html.includes('computeVertexNormals') && html.includes('steeringWheel') &&
+  html.includes('MESIN TEMPEL') && html.includes('BoyAnnisa_RealisticFishingBoat'));
+check('boat: deck height matches the new front deck (1.34, not the old 1.43)',
+  html.includes('return -2.7 + waveHeight(boat.x, boat.z) * 0.12 + 1.34;'));
+check('boat: metal is not mirror-black in this game (no env map, metalness 0.3)',
+  html.includes('metalness: 0.3'));
 check('autotest covers the boat (board, sail, fish from the boat, get off)',
   html.includes('boat: board at the pier') && html.includes('boat: sails south with W') &&
   html.includes('boat: the boat is the fishing spot at sea') && html.includes('boat: get off at the pier'));
