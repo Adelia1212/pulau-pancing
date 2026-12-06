@@ -876,6 +876,32 @@ function boyCityPlotVisual(plot, slot) {
 // Per-plot state: { plot, slot, level, group (model or plot visual), obstacle }
 const boyCityPlots = [];
 function boyCityHalfSize(level) { return level <= 0 ? 0 : (level >= 2 ? 10 : 7); }
+// Wooden fence around a square of half-size `half` (the building's solid
+// line). Posts + two rails per side; the gate is closed — Boy walks around
+// the fence, never inside it.
+function boyCityFence(half) {
+  const g = new THREE.Group();
+  const postM = boyCityMat(0x6b4226), railM = boyCityMat(0x8a5a2a);
+  const post = (x, z) => {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 1.4, 6), postM);
+    p.position.set(x, 0.7, z); p.castShadow = true; g.add(p);
+  };
+  const rail = (w, x, y, z, rotY) => {
+    const r = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, 0.12), railM);
+    r.position.set(x, y, z); r.rotation.y = rotY; r.castShadow = true; g.add(r);
+  };
+  // posts along each side, ~3 m apart (corners shared)
+  const step = 3;
+  for (let d = -half; d <= half; d += step) {
+    post(d, -half); post(d, half); post(-half, d); post(half, d);
+  }
+  // two rails per side
+  for (const y of [0.5, 1.0]) {
+    rail(half * 2, 0, y, -half, 0); rail(half * 2, 0, y, half, 0);
+    rail(half * 2, -half, y, 0, Math.PI / 2); rail(half * 2, half, y, 0, Math.PI / 2);
+  }
+  return g;
+}
 // (Re)build one plot: empty plot visual at Lv0, building model at Lv1/Lv2.
 // The solid obstacle follows the building (empty plots are walkable).
 function boyCityRebuildPlot(entry) {
@@ -891,6 +917,8 @@ function boyCityRebuildPlot(entry) {
     entry.group = boyCityBuildingModel(entry.plot.type, lv);
     entry.group.position.set(entry.slot.x, entry.slot.y, entry.slot.z);
     const half = boyCityHalfSize(lv);
+    // a fence around the building (Dell) — the visible solid boundary
+    entry.group.add(boyCityFence(half));
     entry.obstacle = { kind: 'box', cx: entry.slot.x, cz: entry.slot.z, hx: half, hz: half };
     obstacles.push(entry.obstacle);
   }
@@ -993,7 +1021,7 @@ function boyCityRefreshPanel() {
 // within 6 m of Boy, hide it otherwise.
 function boyCityUpdatePanel() {
   if (!boyCityPanel) return;
-  let near = null, best = 6;
+  let near = null, best = 14; // reachable from outside the fence (Lv2 fence is 10 m out)
   for (const e of boyCityPlots) {
     const d = Math.hypot(S.pos.x - e.slot.x, S.pos.z - e.slot.z);
     if (d < best) { best = d; near = e; }

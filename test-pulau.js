@@ -977,15 +977,19 @@ check('building/upgrade never traps Boy inside his own building (Dell 2026-12-05
   html.includes('function boyCityEjectFromBuilding(entry)') &&
   html.includes("if (!ob || ob.kind !== 'box') return;") &&
   html.includes('boyCityRebuildPlot(entry); boyCityEjectFromBuilding(entry); boyCityRefreshPanel();'));
+check('fence around each built building (Dell 2026-12-05: "buat pagar sekeliling bangunan sehingga karakter ga terjebak") — wooden posts + rails at the solid line, panel reachable from outside it',
+  html.includes('function boyCityFence(half)') &&
+  html.includes('entry.group.add(boyCityFence(half));') &&
+  html.includes('let near = null, best = 14; // reachable from outside the fence (Lv2 fence is 10 m out)'));
 check('boy city: build pays 100 and sets Lv1, upgrade pays 200 and sets Lv2 (max), levels persist to localStorage',
   html.includes('function boyCityBuild(entry)') && html.includes('S.coins -= BOY_CITY_BUILD_COST;') &&
   html.includes('entry.level = 1;') &&
   html.includes('function boyCityUpgrade(entry)') && html.includes('S.coins -= BOY_CITY_UPGRADE_COST;') &&
   html.includes('entry.level = 2;') &&
   html.includes('function boyCityPersist()') && html.includes('localStorage.setItem(BOY_CITY_SAVE_KEY'));
-check('boy city: panel appears near a plot/building (within 6 m) with the build/upgrade button for THAT building, hidden otherwise',
+check('boy city: panel appears near a plot/building (within 14 m, reachable from outside the fence) with the build/upgrade button for THAT building, hidden otherwise',
   html.includes('function boyCityCreatePanel()') && html.includes("panel.id = 'boy-city-panel';") &&
-  html.includes('function boyCityUpdatePanel()') && html.includes('let near = null, best = 6;') &&
+  html.includes('function boyCityUpdatePanel()') && html.includes('let near = null, best = 14;') &&
   html.includes("btn.textContent = '🏗️ Bangun (' + BOY_CITY_BUILD_COST + ' 🪙)';") &&
   html.includes("btn.textContent = '⬆️ Upgrade ke Lv2 (' + BOY_CITY_UPGRADE_COST + ' 🪙)';") &&
   html.includes("btn.textContent = 'Lv2 (MAX — sementara)';"));
