@@ -55,8 +55,8 @@ check('legendary fish exists, 500 coins, catchable in daytime too (game is perma
 check('day weights sum > 0', CFG.fish.reduce((s, f) => s + f.weightDay, 0) > 0);
 check('night weights sum > 0', CFG.fish.reduce((s, f) => s + f.weightNight, 0) > 0);
 check('cheapest fish pays coins', CFG.fish.every((f) => f.coins > 0));
-check('shop has 4 items', CFG.shop.length === 4);
-check('shop costs affordable in a session', CFG.shop.every((s) => s.cost >= 50 && s.cost <= 200));
+check('shop has 5 items (4 gear + the construction speed-up)', CFG.shop.length === 5);
+check('shop costs affordable in a session (the speed-up is priced live, not a fixed cost)', CFG.shop.filter((s) => s.id !== 'speedup').every((s) => s.cost >= 50 && s.cost <= 200));
 check('rod3 needs rod2', CFG.shop.find((s) => s.id === 'rod3').needs === 'rod2');
 check('start time is morning (permanent daytime — Dell 2026-12-05, no night)', CFG.startTime >= 0.3 && CFG.startTime <= 0.45, 't=' + CFG.startTime);
 
@@ -907,6 +907,26 @@ check('loading screen can never freeze from a not-yet-declared flag (Dell 2026-1
   (html.match(/let glbLoaded/g) || []).length === 1 &&
   html.indexOf('let glbLoaded') < html.indexOf('function updateLoadUI') &&
   html.indexOf('let glbLoaded') < html.indexOf('loadCar(); loadLegendaryFish();'));
+check('construction cooldown (Dell 2026-12-05: build 12 h, upgrade Lv1->Lv2 24 h, speed up with coins from fishing) — countdown engine, scaffold while building, panel + shop speed-up, loaded from save at init',
+  html.includes('const BOY_CITY_BUILD_HOURS = 12;') &&
+  html.includes('const BOY_CITY_UPGRADE_HOURS = 24;') &&
+  html.includes('const BOY_CITY_SPEEDUP_COINS_PER_HOUR = 10;') &&
+  html.includes('function boyCityHoursFor(fromLevel)') &&
+  html.includes('function boyCitySpeedupCost(entry)') &&
+  html.includes('function boyCityScaffoldModel(target)') &&
+  html.includes('function boyCityStartConstruction(entry, target)') &&
+  html.includes('function boyCityCompleteConstruction(entry, silent)') &&
+  html.includes('function boyCityCheckConstruction()') &&
+  html.includes('function boyCitySpeedUp(entry)') &&
+  html.includes('function boyCityLongestConstruction()') &&
+  html.includes('constructing: boyCitySave.constructing[plot.type] || null') &&
+  html.includes("boyCityStartConstruction(entry, 1);") &&
+  html.includes("boyCityStartConstruction(entry, 2);") &&
+  html.includes("if (e.constructing) {") &&
+  html.includes("btn.textContent = '⚡ Percepat (' + cost + ' 🪙)';") &&
+  html.includes("{ id: 'speedup', name: 'Percepat Pembangunan', icon: '⚡', cost: 0,") &&
+  html.includes("if (item.id === 'speedup') {") &&
+  html.includes("boyCityCheckConstruction.last = Date.now();"));
 check('Meshy fish is centred + scaled to the same screen size as the procedural fish (Box3, length ~3.6)',
   html.includes('const box = new THREE.Box3().setFromObject(fish);') &&
   html.includes('const s = 3.6 / Math.max(size.x, size.y, size.z);') &&
@@ -1005,17 +1025,18 @@ check('OUTER city fence (Dell 2026-12-05: "pagar luar kota bukan pagar plot bang
   html.includes('const boyCityOuterObstacles = [') &&
   html.includes("{ kind: 'box', cx: -77, cz: cz + h, hx: 73, hz: t }, // south-left") &&
   html.includes("{ kind: 'box', cx: 39.5, cz: cz + h, hx: 35.5, hz: t }, // south-right"));
-check('boy city: build pays 100 and sets Lv1, upgrade pays 200 and sets Lv2 (max), levels persist to localStorage',
+check('boy city: build pays 100 and starts a 12 h construction to Lv1, upgrade pays 200 and starts a 24 h construction to Lv2 (max), levels persist to localStorage',
   html.includes('function boyCityBuild(entry)') && html.includes('S.coins -= BOY_CITY_BUILD_COST;') &&
-  html.includes('entry.level = 1;') &&
+  html.includes('boyCityStartConstruction(entry, 1);') &&
   html.includes('function boyCityUpgrade(entry)') && html.includes('S.coins -= BOY_CITY_UPGRADE_COST;') &&
-  html.includes('entry.level = 2;') &&
+  html.includes('boyCityStartConstruction(entry, 2);') &&
+  html.includes('entry.level = entry.constructing.target;') &&
   html.includes('function boyCityPersist()') && html.includes('localStorage.setItem(BOY_CITY_SAVE_KEY'));
 check('boy city: panel appears near a plot/building (within 14 m, reachable from outside the fence) with the build/upgrade button for THAT building, hidden otherwise',
   html.includes('function boyCityCreatePanel()') && html.includes("panel.id = 'boy-city-panel';") &&
   html.includes('function boyCityUpdatePanel()') && html.includes('let near = null, best = 14;') &&
-  html.includes("btn.textContent = '🏗️ Bangun (' + BOY_CITY_BUILD_COST + ' 🪙)';") &&
-  html.includes("btn.textContent = '⬆️ Upgrade ke Lv2 (' + BOY_CITY_UPGRADE_COST + ' 🪙)';") &&
+  html.includes("btn.textContent = '🏗️ Bangun (' + BOY_CITY_BUILD_COST + ' 🪙) — ' + BOY_CITY_BUILD_HOURS + ' jam';") &&
+  html.includes("btn.textContent = '⬆️ Upgrade ke Lv2 (' + BOY_CITY_UPGRADE_COST + ' 🪙) — ' + BOY_CITY_UPGRADE_HOURS + ' jam';") &&
   html.includes("btn.textContent = 'Lv2 (MAX — sementara)';"));
 check('boy city: init runs after obstacles exists (no TDZ) and the panel updates every frame in animate()',
   (() => {

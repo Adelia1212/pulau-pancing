@@ -348,7 +348,8 @@ const CFG = {
     { id: 'rod2',  name: 'Strong Rod',  icon: '🎣', cost: 60,  desc: 'Sturdier rod — reel green zone +8% taller.' },
     { id: 'rod3',  name: 'Master Rod',  icon: '🏆', cost: 150, desc: 'Master craft — reel green zone +8% more. Needs Strong Rod.', needs: 'rod2' },
     { id: 'bait',  name: 'Golden Bait', icon: '✨', cost: 80,  desc: 'Shiny bait — rare & legendary fish bite twice as often.' },
-    { id: 'spot2', name: 'West Rock Spot', icon: '🪨', cost: 120, desc: 'Unlock a second fishing spot on the west rocks — catches pay 1.5x coins.' }
+    { id: 'spot2', name: 'West Rock Spot', icon: '🪨', cost: 120, desc: 'Unlock a second fishing spot on the west rocks — catches pay 1.5x coins.' },
+    { id: 'speedup', name: 'Percepat Pembangunan', icon: '⚡', cost: 0, desc: 'Selesaikan bangunan yang sedang dibangun sekarang juga — 10 🪙 per jam sisa. Koin didapat dari mancing.' }
   ]
 };
 
@@ -739,6 +740,11 @@ const islandWorld = createBoyAnnisaIsland(scene, { config: { waterLevel: -2.2 } 
 const BOY_CITY_MAX_LEVEL = 2;
 const BOY_CITY_BUILD_COST = 100;
 const BOY_CITY_UPGRADE_COST = 200; // Lv1 -> Lv2
+// Cooldown (Dell 2026-12-05): building takes 12 h, upgrading Lv1->Lv2
+// takes 24 h (real clock). Speeding up costs coins, earned by fishing.
+const BOY_CITY_BUILD_HOURS = 12;
+const BOY_CITY_UPGRADE_HOURS = 24;
+const BOY_CITY_SPEEDUP_COINS_PER_HOUR = 10;
 const BOY_CITY_SAVE_KEY = 'boyCitySave_v1';
 // The 7 plots, on the same slots the old city used (this location IS
 // Boy's city construction site — the land is unchanged).
@@ -753,8 +759,12 @@ const BOY_CITY_PLOTS = [
 ];
 // Save: { levels: { townhall: 0..2, ... } } — 0 = empty plot. Coins are
 // session-only (no login), so only the building levels persist.
+// Save: { levels: {...}, constructing: { type: { finishAt, target } } }.
+// `constructing` is loaded at init (with levels) so a build started in an
+// earlier session keeps counting down after a refresh — the loading is
+// wired in up front, not when the feature is first used (Dell 2026-12-05).
 function boyCityLoadSave() {
-  const def = { levels: {} };
+  const def = { levels: {}, constructing: {} };
   for (const p of BOY_CITY_PLOTS) def.levels[p.type] = 0;
   try {
     const raw = localStorage.getItem(BOY_CITY_SAVE_KEY);
@@ -763,6 +773,10 @@ function boyCityLoadSave() {
     for (const p of BOY_CITY_PLOTS) {
       const lv = s.levels && s.levels[p.type];
       def.levels[p.type] = (typeof lv === 'number') ? Math.max(0, Math.min(BOY_CITY_MAX_LEVEL, Math.floor(lv))) : 0;
+      const c = s.constructing && s.constructing[p.type];
+      if (c && typeof c.finishAt === 'number' && (c.target === 1 || c.target === 2)) {
+        def.constructing[p.type] = { finishAt: c.finishAt, target: c.target };
+      }
     }
     return def;
   } catch (e) { return def; }
@@ -944,7 +958,27 @@ function boyCityRebuildPlot(entry) {
     entry.fenceObstacles = null;
   }
   const lv = entry.level;
-  if (lv <= 0) {
+  if (entry.constructing) {
+    // still counting down — if the time is up, finish it now; otherwise
+    // show the scaffold inside the fenced yard (solid, like the building)
+    if (Date.now() >= entry.constructing.finishAt) {
+      entry.level = entry.constructing.target;
+      boyCitySave.levels[entry.plot.type] = entry.level;
+      entry.constructing = null;
+      delete boyCitySave.constructing[entry.plot.type];
+      boyCityPersist();
+      return boyCityRebuildPlot(entry);
+    }
+    const target = entry.constructing.target;
+    entry.group = boyCityScaffoldModel(target);
+    entry.group.position.set(entry.slot.x, entry.slot.y, entry.slot.z);
+    const half = boyCityHalfSize(target);
+    entry.group.add(boyCityFence(BOY_CITY_FENCE_HALF));
+    entry.obstacle = { kind: 'box', cx: entry.slot.x, cz: entry.slot.z, hx: half, hz: half };
+    obstacles.push(entry.obstacle);
+    entry.fenceObstacles = boyCityFenceObstacles(entry.slot.x, entry.slot.z, BOY_CITY_FENCE_HALF);
+    for (const fo of entry.fenceObstacles) obstacles.push(fo);
+  } else if (lv <= 0) {
     entry.group = boyCityPlotVisual(entry.plot, entry.slot);
   } else {
     entry.group = boyCityBuildingModel(entry.plot.type, lv);
@@ -1020,7 +1054,7 @@ function boyCityInit() {
   for (const plot of BOY_CITY_PLOTS) {
     const slot = islandWorld.buildSlots.find(s => s.id === plot.slot);
     if (!slot) continue;
-    const entry = { plot, slot, level: boyCitySave.levels[plot.type] || 0, group: null, obstacle: null, fenceObstacles: null };
+    const entry = { plot, slot, level: boyCitySave.levels[plot.type] || 0, group: null, obstacle: null, fenceObstacles: null, constructing: boyCitySave.constructing[plot.type] || null };
     boyCityPlots.push(entry);
     boyCityRebuildPlot(entry);
   }
@@ -1062,19 +1096,101 @@ function boyCityEjectFromBuilding(entry) {
   S.pos.y = groundY(S.pos.x, S.pos.z);
   if (fisherman) fisherman.position.copy(S.pos);
 }
-function boyCityBuild(entry) {
-  if (entry.level !== 0) return;
-  if (S.coins < BOY_CITY_BUILD_COST) { boyCityPanelMsg('Koin tidak cukup — butuh ' + BOY_CITY_BUILD_COST + ' 🪙'); return; }
-  S.coins -= BOY_CITY_BUILD_COST;
-  entry.level = 1; boyCitySave.levels[entry.plot.type] = 1; boyCityPersist();
+// Construction (cooldown) engine — Dell 2026-12-05. A build/upgrade does
+// NOT finish instantly: it starts a real-clock countdown (12 h to build,
+// 24 h to upgrade Lv1->Lv2). While it counts down the plot shows a scaffold.
+// Paying coins (earned by fishing) finishes it at once, from the panel or
+// from the shop.
+function boyCityHoursFor(fromLevel) { return fromLevel === 0 ? BOY_CITY_BUILD_HOURS : BOY_CITY_UPGRADE_HOURS; }
+function boyCityFormatRemaining(ms) {
+  const m = Math.max(0, Math.ceil(ms / 60000));
+  const h = Math.floor(m / 60);
+  if (h <= 0) return m + 'm';
+  return h + 'j ' + (m % 60) + 'm';
+}
+// Speed-up cost for one plot: 10 coins per hour that is left (rounded up).
+function boyCitySpeedupCost(entry) {
+  if (!entry.constructing) return 0;
+  const hoursLeft = Math.max(0, (entry.constructing.finishAt - Date.now()) / 3600000);
+  return Math.ceil(hoursLeft) * BOY_CITY_SPEEDUP_COINS_PER_HOUR;
+}
+// The plot whose construction has the longest time left (the shop's
+// speed-up buys this one). Null when nothing is being built.
+function boyCityLongestConstruction() {
+  let best = null, bestLeft = 0;
+  for (const e of boyCityPlots) {
+    if (!e.constructing) continue;
+    const left = e.constructing.finishAt - Date.now();
+    if (left > bestLeft) { bestLeft = left; best = e; }
+  }
+  return best;
+}
+// A scaffold on the foundation pad: wooden corner posts + top beams + a
+// few planks — clearly "under construction", not a finished building.
+function boyCityScaffoldModel(target) {
+  const g = new THREE.Group();
+  const s = target >= 2 ? 1.5 : 1;
+  const half = 6 * s;
+  boyCityBox(12 * s, 0.3, 12 * s, boyCityMat(0x9a9a9a), 0, 0.15, 0, g);
+  const postM = boyCityMat(0x8a5a2a), beamM = boyCityMat(0x6b4226);
+  for (const [x, z] of [[-half, -half], [half, -half], [-half, half], [half, half]]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 3.2, 6), postM);
+    p.position.set(x, 1.6, z); p.castShadow = true; g.add(p);
+  }
+  for (const y of [1.6, 3.1]) {
+    boyCityBox(half * 2 + 0.4, 0.15, 0.15, beamM, 0, y, -half, g);
+    boyCityBox(half * 2 + 0.4, 0.15, 0.15, beamM, 0, y, half, g);
+    boyCityBox(0.15, 0.15, half * 2 + 0.4, beamM, -half, y, 0, g);
+    boyCityBox(0.15, 0.15, half * 2 + 0.4, beamM, half, y, 0, g);
+  }
+  boyCityBox(half * 2, 0.15, 2, beamM, 0, 0.8, 0, g);
+  return g;
+}
+function boyCityStartConstruction(entry, target) {
+  const hours = boyCityHoursFor(entry.level);
+  entry.constructing = { finishAt: Date.now() + hours * 3600000, target };
+  boyCitySave.constructing[entry.plot.type] = entry.constructing;
+  boyCityPersist();
   boyCityRebuildPlot(entry); boyCityEjectFromBuilding(entry); boyCityRefreshPanel();
 }
+function boyCityCompleteConstruction(entry, silent) {
+  if (!entry.constructing) return;
+  entry.level = entry.constructing.target;
+  boyCitySave.levels[entry.plot.type] = entry.level;
+  entry.constructing = null;
+  delete boyCitySave.constructing[entry.plot.type];
+  boyCityPersist();
+  boyCityRebuildPlot(entry); boyCityRefreshPanel();
+  if (!silent) toast(entry.plot.name + ' selesai! 🎉');
+}
+// Called once a second from the game loop: finish any construction whose
+// time is up, even when Boy is far away from that plot.
+function boyCityCheckConstruction() {
+  const now = Date.now();
+  for (const e of boyCityPlots) {
+    if (e.constructing && now >= e.constructing.finishAt) boyCityCompleteConstruction(e);
+  }
+}
+// Pay coins to finish one plot at once (panel button or shop item).
+function boyCitySpeedUp(entry) {
+  if (!entry.constructing) return;
+  const cost = boyCitySpeedupCost(entry);
+  if (S.coins < cost) { boyCityPanelMsg('Koin tidak cukup — butuh ' + cost + ' 🪙 (mancing dulu!)'); toast('Not enough coins yet!'); return; }
+  S.coins -= cost;
+  boyCityCompleteConstruction(entry);
+  updateHUD();
+}
+function boyCityBuild(entry) {
+  if (entry.level !== 0 || entry.constructing) return;
+  if (S.coins < BOY_CITY_BUILD_COST) { boyCityPanelMsg('Koin tidak cukup — butuh ' + BOY_CITY_BUILD_COST + ' 🪙'); return; }
+  S.coins -= BOY_CITY_BUILD_COST;
+  boyCityStartConstruction(entry, 1);
+}
 function boyCityUpgrade(entry) {
-  if (entry.level !== 1) return;
+  if (entry.level !== 1 || entry.constructing) return;
   if (S.coins < BOY_CITY_UPGRADE_COST) { boyCityPanelMsg('Koin tidak cukup — butuh ' + BOY_CITY_UPGRADE_COST + ' 🪙'); return; }
   S.coins -= BOY_CITY_UPGRADE_COST;
-  entry.level = 2; boyCitySave.levels[entry.plot.type] = 2; boyCityPersist();
-  boyCityRebuildPlot(entry); boyCityEjectFromBuilding(entry); boyCityRefreshPanel();
+  boyCityStartConstruction(entry, 2);
 }
 // The interaction panel: appears when Boy is near a plot/building, shows
 // that building's name + level + the build/upgrade button for THIS one.
@@ -1112,13 +1228,23 @@ function boyCityRefreshPanel() {
   boyCityPanelMsg('');
   const btn = boyCityPanelBtn;
   btn.onclick = null;
-  if (lv === 0) {
+  if (e.constructing) {
+    // counting down — show the remaining time + a speed-up button
+    const left = e.constructing.finishAt - Date.now();
+    if (left <= 0) { boyCityCompleteConstruction(e); return; }
+    const cost = boyCitySpeedupCost(e);
+    boyCityPanelTitle.textContent = '🚧 ' + e.plot.name + ' — sedang dibangun';
+    boyCityPanelMsg('Selesai dalam ' + boyCityFormatRemaining(left) + ' (ke Lv' + e.constructing.target + ')');
+    btn.style.display = ''; btn.disabled = S.coins < cost; btn.style.background = '#f39c12';
+    btn.textContent = '⚡ Percepat (' + cost + ' 🪙)';
+    btn.onclick = () => boyCitySpeedUp(e);
+  } else if (lv === 0) {
     btn.style.display = ''; btn.disabled = false; btn.style.background = '#27ae60';
-    btn.textContent = '🏗️ Bangun (' + BOY_CITY_BUILD_COST + ' 🪙)';
+    btn.textContent = '🏗️ Bangun (' + BOY_CITY_BUILD_COST + ' 🪙) — ' + BOY_CITY_BUILD_HOURS + ' jam';
     btn.onclick = () => boyCityBuild(e);
   } else if (lv === 1) {
     btn.style.display = ''; btn.disabled = false; btn.style.background = '#2980b9';
-    btn.textContent = '⬆️ Upgrade ke Lv2 (' + BOY_CITY_UPGRADE_COST + ' 🪙)';
+    btn.textContent = '⬆️ Upgrade ke Lv2 (' + BOY_CITY_UPGRADE_COST + ' 🪙) — ' + BOY_CITY_UPGRADE_HOURS + ' jam';
     btn.onclick = () => boyCityUpgrade(e);
   } else {
     btn.style.display = ''; btn.disabled = true; btn.style.background = '#555';
@@ -3257,6 +3383,17 @@ function updateHUD() {
   if (S.spot2) owned.add('spot2');
   document.querySelectorAll('#shop-items .buy-btn').forEach((b) => {
     const item = CFG.shop.find((s) => s.id === b.dataset.id);
+    if (item.id === 'speedup') {
+      // dynamic price: 10 coins per hour left on the longest construction
+      const target = (typeof boyCityLongestConstruction === 'function') ? boyCityLongestConstruction() : null;
+      if (!target) { b.textContent = 'Tidak ada yang dibangun'; b.disabled = true; b.classList.remove('owned'); }
+      else {
+        const cost = boyCitySpeedupCost(target);
+        b.textContent = 'Percepat · ' + cost + ' 🪙 (' + target.plot.name + ')';
+        b.disabled = S.coins < cost; b.classList.remove('owned');
+      }
+      return;
+    }
     if (owned.has(item.id)) { b.textContent = 'Owned ✓'; b.disabled = true; b.classList.add('owned'); }
     else { b.textContent = 'Buy · ' + item.cost + ' 🪙'; b.disabled = S.coins < item.cost || (item.needs && !owned.has(item.needs)); b.classList.remove('owned'); }
   });
@@ -3394,6 +3531,18 @@ function renderShop() {
   updateHUD();
 }
 function buyItem(item) {
+  if (item.id === 'speedup') {
+    const target = boyCityLongestConstruction();
+    if (!target) { toast('Tidak ada bangunan yang sedang dibangun'); return; }
+    const cost = boyCitySpeedupCost(target);
+    if (S.coins < cost) { toast('Not enough coins yet!'); return; }
+    S.coins -= cost;
+    boyCityCompleteConstruction(target);
+    sfx.coin(); updateHUD();
+    say(pick(LINES.shop));
+    toast('Pembangunan dipercepat! ⚡');
+    return;
+  }
   if (S.coins < item.cost) { toast('Not enough coins yet!'); return; }
   if (item.id === 'rod2' && S.rodLevel >= 2) return;
   if (item.id === 'rod3' && (S.rodLevel >= 3 || S.rodLevel < 2)) { toast('Buy the Strong Rod first!'); return; }
@@ -3555,6 +3704,10 @@ function animate() {
 
   if (S.started && !S.paused) {
     boyCityUpdatePanel();
+    if (!boyCityCheckConstruction.last || Date.now() - boyCityCheckConstruction.last >= 1000) {
+      boyCityCheckConstruction.last = Date.now();
+      if (typeof boyCityCheckConstruction === 'function') boyCityCheckConstruction();
+    }
     updateMovement(dt);
     updateSky(dt);
     if (mixer) mixer.update(dt);
