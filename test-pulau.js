@@ -780,5 +780,38 @@ check('rod upgrades still widen the zone on top of the new base (+8% per level)'
   CFG.greenPerRod === 0.08 && Math.abs((CFG.greenBase + 2 * CFG.greenPerRod) - (0.22 * 1.15 + 0.16)) < 0.001,
   'Lv3 zone=' + (CFG.greenBase + 2 * CFG.greenPerRod).toFixed(3));
 
+// ---- City System (ChatGPT blocks 1-6, Dell 2026-12-05 — installed verbatim, no logic changes) ----
+check('city config: max level 30, base costs 100/150, first upgrade 6h, storage key boyAnnisaCitySave_v1',
+  html.includes('maxLevel: 30') && html.includes('baseBuildingCost: 100') && html.includes('baseCityCost: 150') &&
+  html.includes('firstUpgradeSeconds: 6 * 60 * 60') && html.includes("storageKey: 'boyAnnisaCitySave_v1'"));
+check('city has 7 buildings (townhall, house, farm, storage, workshop, lumbermill, quarry)',
+  ['townhall', 'house', 'farm', 'storage', 'workshop', 'lumbermill', 'quarry'].every((id) => html.includes(`id: '${id}'`)));
+check('city upgrade cost doubles per level (Lv1 100, Lv2 200) and duration doubles from 6h',
+  html.includes('return base * Math.pow(2, level - 1);') && html.includes('return CITY_CONFIG.firstUpgradeSeconds *\n    Math.pow(2, level - 1);'));
+check('city blocks 1-5 sit right after the islandWorld line (in order 1..5)',
+  (() => {
+    const a = html.indexOf('const islandWorld = createBoyAnnisaIsland');
+    const b1 = html.indexOf('// CITY SYSTEM - BLOCK 1:');
+    const b2 = html.indexOf('// CITY SYSTEM - BLOCK 2:');
+    const b3 = html.indexOf('// CITY SYSTEM - BLOCK 3:');
+    const b4 = html.indexOf('// CITY SYSTEM - BLOCK 4:');
+    const b5 = html.indexOf('// CITY SYSTEM - BLOCK 5:');
+    return a > 0 && b1 > a && b2 > b1 && b3 > b2 && b4 > b3 && b5 > b4;
+  })());
+check('city init runs after renderShop() (Block 6A)',
+  (() => {
+    const r = html.indexOf('\nrenderShop();');
+    const c = html.indexOf('\ncityInit();');
+    return r > 0 && c > r && c - r < 200;
+  })());
+check('city timer runs every frame in animate() right after elapsed += dt (Block 6B)',
+  html.includes('  const dt = Math.min(clock.getDelta(), 0.05);\n  elapsed += dt;\n\n  // City timer berjalan berdasarkan waktu nyata,\n  // termasuk saat game sedang pause.\n  cityUpdate(dt);'));
+check('city buildings use the island build slots (building_R_C) and the island group',
+  html.includes("const slotId = `building_${row}_${col}`;") && html.includes('islandWorld.buildSlots.find') && html.includes('islandWorld.group.add(model)'));
+check('city UI has a CITY button + panel and spends S.coins on upgrades',
+  html.includes("openButton.textContent = '🏙️ CITY';") && html.includes("panel.id = 'city-panel';") && html.includes('S.coins -= cost;'));
+check('city save/load clamps levels to 1..30 and persists to localStorage',
+  html.includes('Math.max(1, Math.min(\n          CITY_CONFIG.maxLevel,') && html.includes("localStorage.setItem(\n      CITY_CONFIG.storageKey,"));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

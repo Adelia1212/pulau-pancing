@@ -638,6 +638,803 @@ function waveHeight(x, z) {
    The module is used as-is (audited, not edited); the sea level is
    passed in so its ocean/shallow water sit at the live game's -2.2 m. */
 const islandWorld = createBoyAnnisaIsland(scene, { config: { waterLevel: -2.2 } });
+
+// Tempat menempel: di index.html, cari baris:
+//   const islandWorld = createBoyAnnisaIsland(scene, { config: { waterLevel: -2.2 } });
+// Tempel BLOCK 1 tepat setelah baris tersebut. Jangan hapus kode yang sudah ada.
+
+// ============================================================
+// CITY SYSTEM - BLOCK 1: DATA & CONFIGURATION
+// ============================================================
+
+const CITY_CONFIG = {
+  maxLevel: 30,
+  baseBuildingCost: 100,
+  baseCityCost: 150,
+  firstUpgradeSeconds: 6 * 60 * 60,
+  storageKey: 'boyAnnisaCitySave_v1'
+};
+
+const CITY_BUILDINGS = [
+  { id: 'townhall', name: 'City Hall', type: 'townhall', row: 4, col: 4 },
+  { id: 'house', name: 'House', type: 'house', row: 4, col: 5 },
+  { id: 'farm', name: 'Farm', type: 'farm', row: 5, col: 4 },
+  { id: 'storage', name: 'Storage', type: 'storage', row: 5, col: 5 },
+  { id: 'workshop', name: 'Workshop', type: 'workshop', row: 4, col: 3 },
+  { id: 'lumbermill', name: 'Lumber Mill', type: 'lumbermill', row: 3, col: 4 },
+  { id: 'quarry', name: 'Quarry', type: 'quarry', row: 3, col: 5 }
+];
+
+function cityUpgradeCost(level, isCity = false) {
+  const base = isCity
+    ? CITY_CONFIG.baseCityCost
+    : CITY_CONFIG.baseBuildingCost;
+
+  return base * Math.pow(2, level - 1);
+}
+
+function cityUpgradeDuration(level) {
+  return CITY_CONFIG.firstUpgradeSeconds *
+    Math.pow(2, level - 1);
+}
+
+function cityFormatTime(seconds) {
+  seconds = Math.max(0, Math.ceil(seconds));
+
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const secs = seconds % 60;
+
+  if (days > 0) {
+    return `${days}h ${hours}j ${minutes}m`;
+  }
+
+  return `${hours}j ${minutes}m ${secs}d`;
+}
+
+function cityDefaultSave() {
+  const buildings = {};
+
+  for (const building of CITY_BUILDINGS) {
+    buildings[building.id] = {
+      level: 1,
+      finishAt: 0
+    };
+  }
+
+  return {
+    city: {
+      level: 1,
+      finishAt: 0
+    },
+    buildings
+  };
+}
+
+function cityLoadSave() {
+  const fallback = cityDefaultSave();
+
+  try {
+    const raw = localStorage.getItem(CITY_CONFIG.storageKey);
+    if (!raw) return fallback;
+
+    const saved = JSON.parse(raw);
+
+    if (!saved || typeof saved !== 'object') {
+      return fallback;
+    }
+
+    if (!saved.city) saved.city = fallback.city;
+    if (!saved.buildings) saved.buildings = {};
+
+    for (const building of CITY_BUILDINGS) {
+      const old = saved.buildings[building.id];
+
+      saved.buildings[building.id] = {
+        level: Math.max(1, Math.min(
+          CITY_CONFIG.maxLevel,
+          Number(old?.level) || 1
+        )),
+        finishAt: Math.max(0, Number(old?.finishAt) || 0)
+      };
+    }
+
+    saved.city = {
+      level: Math.max(1, Math.min(
+        CITY_CONFIG.maxLevel,
+        Number(saved.city.level) || 1
+      )),
+      finishAt: Math.max(0, Number(saved.city.finishAt) || 0)
+    };
+
+    return saved;
+  } catch (error) {
+    console.warn('City save gagal dibaca:', error);
+    return fallback;
+  }
+}
+
+let citySave = cityLoadSave();
+
+function cityPersist() {
+  try {
+    localStorage.setItem(
+      CITY_CONFIG.storageKey,
+      JSON.stringify(citySave)
+    );
+  } catch (error) {
+    console.warn('City save gagal disimpan:', error);
+  }
+}
+
+// ============================================================
+// END BLOCK 1
+// ============================================================
+
+// ============================================================
+// CITY SYSTEM - BLOCK 2: BUILDING MODELS
+// ============================================================
+
+const cityBuildingMeshes = {};
+
+const cityMaterials = {
+  grass: new THREE.MeshStandardMaterial({ color: 0x568b3c }),
+  wall: new THREE.MeshStandardMaterial({ color: 0xe8d5ad }),
+  roof: new THREE.MeshStandardMaterial({ color: 0x9d4937 }),
+  wood: new THREE.MeshStandardMaterial({ color: 0x80552f }),
+  stone: new THREE.MeshStandardMaterial({ color: 0x858585 }),
+  metal: new THREE.MeshStandardMaterial({ color: 0x71818b }),
+  crop: new THREE.MeshStandardMaterial({ color: 0x79ad45 }),
+  glass: new THREE.MeshStandardMaterial({
+    color: 0x8bd3e8,
+    roughness: 0.25
+  })
+};
+
+function cityAddBox(group, material, x, y, z, sx, sy, sz) {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(sx, sy, sz),
+    material
+  );
+
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  group.add(mesh);
+
+  return mesh;
+}
+
+function cityCreateBuildingModel(type, level) {
+  const group = new THREE.Group();
+
+  const size = 1 + Math.min(level - 1, 29) * 0.025;
+
+  // Pondasi
+  cityAddBox(
+    group,
+    cityMaterials.stone,
+    0, 0.35, 0,
+    24 * size, 0.7, 24 * size
+  );
+
+  if (type === 'farm') {
+    cityAddBox(
+      group, cityMaterials.grass,
+      0, 0.8, 0,
+      21 * size, 0.3, 21 * size
+    );
+
+    for (let i = -2; i <= 2; i++) {
+      for (let j = -2; j <= 2; j++) {
+        const crop = cityAddBox(
+          group,
+          cityMaterials.crop,
+          i * 4, 1.5, j * 4,
+          1.1, 1.8 + level * 0.04, 1.1
+        );
+
+        crop.rotation.z = 0.12;
+      }
+    }
+  } else if (type === 'quarry') {
+    for (let i = 0; i < 7; i++) {
+      const rock = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(2.5 + (i % 3)),
+        cityMaterials.stone
+      );
+
+      rock.position.set(
+        (i % 3 - 1) * 6,
+        2.5,
+        (Math.floor(i / 3) - 1) * 6
+      );
+
+      rock.castShadow = true;
+      group.add(rock);
+    }
+  } else {
+    const height = 8 + Math.min(level, 20) * 0.45;
+
+    const wallMaterial =
+      type === 'workshop' ? cityMaterials.wood :
+      type === 'lumbermill' ? cityMaterials.wood :
+      cityMaterials.wall;
+
+    cityAddBox(
+      group,
+      wallMaterial,
+      0, height / 2 + 0.7, 0,
+      15 * size, height, 15 * size
+    );
+
+    // Atap
+    const roof = new THREE.Mesh(
+      new THREE.ConeGeometry(12 * size, 8 * size, 4),
+      cityMaterials.roof
+    );
+
+    roof.position.set(0, height + 5, 0);
+    roof.rotation.y = Math.PI / 4;
+    roof.castShadow = true;
+    group.add(roof);
+
+    // Pintu
+    cityAddBox(
+      group,
+      cityMaterials.wood,
+      0, 3, 7.65 * size,
+      3, 5, 0.4
+    );
+
+    // Jendela
+    for (const x of [-4.5, 4.5]) {
+      cityAddBox(
+        group,
+        cityMaterials.glass,
+        x, height * 0.65, 7.7 * size,
+        2.5, 2.5, 0.3
+      );
+    }
+
+    if (type === 'townhall') {
+      cityAddBox(
+        group,
+        cityMaterials.metal,
+        0, height + 10, 0,
+        2, 5, 2
+      );
+    }
+
+    if (type === 'lumbermill') {
+      cityAddBox(
+        group,
+        cityMaterials.metal,
+        10, 3, 0,
+        5, 2, 5
+      );
+    }
+
+    if (type === 'storage') {
+      cityAddBox(
+        group,
+        cityMaterials.wood,
+        0, 2, -10,
+        7, 4, 5
+      );
+    }
+  }
+
+  group.scale.setScalar(1);
+  group.userData.buildingType = type;
+  group.userData.level = level;
+
+  return group;
+}
+
+function cityFindSlot(row, col) {
+  const slotId = `building_${row}_${col}`;
+
+  return islandWorld.buildSlots.find(
+    slot => slot.id === slotId
+  );
+}
+
+function cityCreateAllBuildings() {
+  for (const definition of CITY_BUILDINGS) {
+    const slot = cityFindSlot(
+      definition.row,
+      definition.col
+    );
+
+    if (!slot) {
+      console.warn(
+        'Slot kota tidak ditemukan:',
+        definition.id
+      );
+      continue;
+    }
+
+    const saved = citySave.buildings[definition.id];
+
+    const model = cityCreateBuildingModel(
+      definition.type,
+      saved.level
+    );
+
+    model.position.set(
+      slot.x,
+      slot.y,
+      slot.z
+    );
+
+    model.userData.buildingId = definition.id;
+
+    islandWorld.group.add(model);
+    cityBuildingMeshes[definition.id] = model;
+  }
+}
+
+// ============================================================
+// END BLOCK 2
+// ============================================================
+
+// ============================================================
+// CITY SYSTEM - BLOCK 3: CITY USER INTERFACE
+// ============================================================
+
+let citySelectedBuilding = 'house';
+
+function cityCreateUI() {
+  if (document.getElementById('city-panel')) return;
+
+  const style = document.createElement('style');
+
+  style.textContent = `
+    #city-open {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 900;
+      padding: 11px 16px;
+      border: 1px solid #d9c18a;
+      border-radius: 10px;
+      background: #315d3a;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    #city-panel {
+      position: fixed;
+      top: 60px;
+      right: 14px;
+      z-index: 901;
+      width: min(340px, calc(100vw - 28px));
+      max-height: 78vh;
+      overflow-y: auto;
+      padding: 18px;
+      border: 2px solid #c8a96b;
+      border-radius: 14px;
+      background: rgba(28, 42, 32, 0.97);
+      color: #fff;
+      font-family: Arial, sans-serif;
+      box-shadow: 0 8px 30px #0008;
+      display: none;
+    }
+
+    #city-panel h2 {
+      margin: 0 0 12px;
+      color: #f2d28b;
+    }
+
+    #city-panel p {
+      margin: 8px 0;
+      line-height: 1.4;
+    }
+
+    #city-panel select,
+    #city-panel button {
+      box-sizing: border-box;
+      width: 100%;
+      margin-top: 9px;
+      padding: 11px;
+      border-radius: 8px;
+      border: 1px solid #c8a96b;
+      font-size: 14px;
+    }
+
+    #city-panel select {
+      background: #f5f0df;
+      color: #222;
+    }
+
+    #city-panel button {
+      background: #547f43;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    #city-panel button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    #city-close {
+      background: #68433c !important;
+    }
+
+    #city-status {
+      min-height: 42px;
+      color: #f5d98d;
+      font-size: 13px;
+    }
+  `;
+
+  document.head.appendChild(style);
+
+  const openButton = document.createElement('button');
+  openButton.id = 'city-open';
+  openButton.textContent = '🏙️ CITY';
+
+  const panel = document.createElement('div');
+  panel.id = 'city-panel';
+
+  panel.innerHTML = `
+    <h2>🏙️ City Management</h2>
+
+    <p id="city-coins">Coins: 0</p>
+    <p id="city-level">City Level: 1 / 30</p>
+    <p id="city-timer">City: Ready</p>
+
+    <button id="city-upgrade">Upgrade City</button>
+
+    <hr>
+
+    <p><b>Building Management</b></p>
+
+    <select id="city-building-select">
+      ${CITY_BUILDINGS.map(item =>
+        `<option value="${item.id}">${item.name}</option>`
+      ).join('')}
+    </select>
+
+    <p id="city-building-level">Building Level: 1 / 30</p>
+    <p id="city-building-timer">Building: Ready</p>
+    <p id="city-building-cost">Upgrade Cost: 100 coins</p>
+
+    <button id="city-building-upgrade">Upgrade Building</button>
+
+    <p id="city-status"></p>
+
+    <button id="city-close">Close</button>
+  `;
+
+  document.body.appendChild(openButton);
+  document.body.appendChild(panel);
+
+  openButton.addEventListener('click', () => {
+    panel.style.display =
+      panel.style.display === 'block' ? 'none' : 'block';
+
+    cityRefreshUI();
+  });
+
+  document.getElementById('city-close').addEventListener(
+    'click',
+    () => {
+      panel.style.display = 'none';
+    }
+  );
+
+  document.getElementById('city-building-select')
+    .addEventListener('change', event => {
+      citySelectedBuilding = event.target.value;
+      cityRefreshUI();
+    });
+
+  document.getElementById('city-upgrade')
+    .addEventListener('click', cityUpgradeCity);
+
+  document.getElementById('city-building-upgrade')
+    .addEventListener('click', cityUpgradeSelectedBuilding);
+
+  cityRefreshUI();
+}
+
+function citySetStatus(message) {
+  const element = document.getElementById('city-status');
+
+  if (element) element.textContent = message;
+}
+
+function cityRefreshUI() {
+  const panel = document.getElementById('city-panel');
+  if (!panel) return;
+
+  const now = Date.now();
+  const city = citySave.city;
+
+  const cityBusy = city.finishAt > now;
+  const cityCost = cityUpgradeCost(city.level, true);
+
+  document.getElementById('city-coins').textContent =
+    `Coins: ${Math.floor(Number(S.coins) || 0)}`;
+
+  document.getElementById('city-level').textContent =
+    `City Level: ${city.level} / ${CITY_CONFIG.maxLevel}`;
+
+  document.getElementById('city-timer').textContent =
+    cityBusy
+      ? `City upgrade: ${cityFormatTime((city.finishAt - now) / 1000)}`
+      : city.level >= CITY_CONFIG.maxLevel
+        ? 'City: MAX LEVEL'
+        : 'City: Ready';
+
+  const cityButton = document.getElementById('city-upgrade');
+
+  cityButton.disabled =
+    cityBusy ||
+    city.level >= CITY_CONFIG.maxLevel ||
+    Number(S.coins) < cityCost;
+
+  cityButton.textContent =
+    city.level >= CITY_CONFIG.maxLevel
+      ? 'City MAX LEVEL'
+      : `Upgrade City (${cityCost.toLocaleString('en-US')} coins)`;
+
+  const building = citySave.buildings[citySelectedBuilding];
+  const definition = CITY_BUILDINGS.find(
+    item => item.id === citySelectedBuilding
+  );
+
+  const busy = building.finishAt > now;
+  const cost = cityUpgradeCost(building.level);
+
+  document.getElementById('city-building-level').textContent =
+    `${definition.name} Level: ${building.level} / ${CITY_CONFIG.maxLevel}`;
+
+  document.getElementById('city-building-timer').textContent =
+    busy
+      ? `Upgrade: ${cityFormatTime((building.finishAt - now) / 1000)}`
+      : building.level >= CITY_CONFIG.maxLevel
+        ? 'Building: MAX LEVEL'
+        : 'Building: Ready';
+
+  document.getElementById('city-building-cost').textContent =
+    `Upgrade Cost: ${cost.toLocaleString('en-US')} coins`;
+
+  const buildingButton =
+    document.getElementById('city-building-upgrade');
+
+  buildingButton.disabled =
+    busy ||
+    building.level >= CITY_CONFIG.maxLevel ||
+    Number(S.coins) < cost;
+
+  buildingButton.textContent =
+    building.level >= CITY_CONFIG.maxLevel
+      ? 'MAX LEVEL'
+      : `Upgrade Building (${cost.toLocaleString('en-US')} coins)`;
+}
+
+// ============================================================
+// END BLOCK 3
+// ============================================================
+
+// ============================================================
+// CITY SYSTEM - BLOCK 4: UPGRADE & TIMER
+// ============================================================
+
+function cityUpgradeCity() {
+  const city = citySave.city;
+
+  if (city.finishAt > Date.now()) {
+    citySetStatus('City masih dalam proses upgrade.');
+    return;
+  }
+
+  if (city.level >= CITY_CONFIG.maxLevel) {
+    citySetStatus('City sudah mencapai level maksimum.');
+    return;
+  }
+
+  const cost = cityUpgradeCost(city.level, true);
+
+  if (Number(S.coins) < cost) {
+    citySetStatus('Coins tidak cukup.');
+    return;
+  }
+
+  S.coins -= cost;
+
+  city.finishAt =
+    Date.now() + cityUpgradeDuration(city.level) * 1000;
+
+  cityPersist();
+  cityRefreshUI();
+
+  citySetStatus('Upgrade City dimulai!');
+}
+
+function cityUpgradeSelectedBuilding() {
+  const building = citySave.buildings[citySelectedBuilding];
+
+  if (!building) return;
+
+  if (building.finishAt > Date.now()) {
+    citySetStatus('Bangunan masih dalam proses upgrade.');
+    return;
+  }
+
+  if (building.level >= CITY_CONFIG.maxLevel) {
+    citySetStatus('Bangunan sudah mencapai level maksimum.');
+    return;
+  }
+
+  const cost = cityUpgradeCost(building.level);
+
+  if (Number(S.coins) < cost) {
+    citySetStatus('Coins tidak cukup.');
+    return;
+  }
+
+  S.coins -= cost;
+
+  building.finishAt =
+    Date.now() + cityUpgradeDuration(building.level) * 1000;
+
+  cityPersist();
+  cityRefreshUI();
+
+  citySetStatus('Upgrade bangunan dimulai!');
+}
+
+function cityCompleteBuildingUpgrade(id) {
+  const building = citySave.buildings[id];
+
+  if (!building) return;
+
+  if (building.level >= CITY_CONFIG.maxLevel) {
+    building.finishAt = 0;
+    return;
+  }
+
+  building.level += 1;
+  building.finishAt = 0;
+
+  const oldModel = cityBuildingMeshes[id];
+
+  if (oldModel) {
+    islandWorld.group.remove(oldModel);
+
+    oldModel.traverse(object => {
+      if (object.geometry) object.geometry.dispose();
+    });
+  }
+
+  const definition = CITY_BUILDINGS.find(
+    item => item.id === id
+  );
+
+  const slot = cityFindSlot(
+    definition.row,
+    definition.col
+  );
+
+  if (slot) {
+    const newModel = cityCreateBuildingModel(
+      definition.type,
+      building.level
+    );
+
+    newModel.position.set(slot.x, slot.y, slot.z);
+    newModel.userData.buildingId = id;
+
+    islandWorld.group.add(newModel);
+    cityBuildingMeshes[id] = newModel;
+  }
+
+  cityPersist();
+}
+
+function cityCompleteCityUpgrade() {
+  const city = citySave.city;
+
+  if (city.level >= CITY_CONFIG.maxLevel) {
+    city.finishAt = 0;
+    return;
+  }
+
+  city.level += 1;
+  city.finishAt = 0;
+
+  cityPersist();
+}
+
+let cityUiAccumulator = 0;
+
+function cityUpdate(dt) {
+  const now = Date.now();
+  let changed = false;
+
+  if (
+    citySave.city.finishAt > 0 &&
+    citySave.city.finishAt <= now
+  ) {
+    cityCompleteCityUpgrade();
+    changed = true;
+  }
+
+  for (const definition of CITY_BUILDINGS) {
+    const building = citySave.buildings[definition.id];
+
+    if (building.finishAt > 0 && building.finishAt <= now) {
+      cityCompleteBuildingUpgrade(definition.id);
+      changed = true;
+    }
+  }
+
+  cityUiAccumulator += dt;
+
+  if (changed || cityUiAccumulator >= 1) {
+    cityUiAccumulator = 0;
+    cityRefreshUI();
+  }
+}
+
+// ============================================================
+// END BLOCK 4
+// ============================================================
+
+// ============================================================
+// CITY SYSTEM - BLOCK 5: INITIALIZATION
+// ============================================================
+
+function cityInit() {
+  // Pulihkan upgrade yang sudah selesai saat game ditutup.
+  const now = Date.now();
+
+  if (
+    citySave.city.finishAt > 0 &&
+    citySave.city.finishAt <= now
+  ) {
+    cityCompleteCityUpgrade();
+  }
+
+  for (const definition of CITY_BUILDINGS) {
+    const building = citySave.buildings[definition.id];
+
+    if (building.finishAt > 0 && building.finishAt <= now) {
+      building.level = Math.min(
+        CITY_CONFIG.maxLevel,
+        building.level + 1
+      );
+
+      building.finishAt = 0;
+    }
+  }
+
+  cityPersist();
+
+  // Buat semua model bangunan.
+  cityCreateAllBuildings();
+
+  // Buat panel kontrol.
+  cityCreateUI();
+
+  console.log(
+    'City System aktif:',
+    islandWorld.buildSlots.length,
+    'slot tersedia'
+  );
+}
+
+// ============================================================
+// END BLOCK 5
+// ============================================================
 // ground height at any (x, z) — the ground Boy and Annisa walk on.
 // (The old world was flat at y = 1.2; the new island has real hills,
 // a sloping beach and a city plain, so the characters must follow it.)
@@ -2755,6 +3552,9 @@ if (S.bestCatch) {
 }
 renderShop();
 
+
+// Aktifkan sistem City setelah state game (S) tersedia.
+cityInit();
 /* ================================================================
    Main loop
    ================================================================ */
@@ -2764,6 +3564,10 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
+
+  // City timer berjalan berdasarkan waktu nyata,
+  // termasuk saat game sedang pause.
+  cityUpdate(dt);
   if (S.started && !S.paused) {
     updateMovement(dt);
     updateSky(dt);
