@@ -1002,7 +1002,7 @@ check('OUTER city fence (Dell 2026-12-05: "pagar luar kota bukan pagar plot bang
   html.includes('const BOY_CITY_OUTER_GATE_HALF = 4;') &&
   html.includes('// the city gate: two tall posts + a lintel beam across the top') &&
   html.includes('// the main street: a dirt road from the gate north through the city (x=0)') &&
-  html.includes('boyCityOuterObstacles = [') &&
+  html.includes('const boyCityOuterObstacles = [') &&
   html.includes("{ kind: 'box', cx: -77, cz: cz + h, hx: 73, hz: t }, // south-left") &&
   html.includes("{ kind: 'box', cx: 39.5, cz: cz + h, hx: 35.5, hz: t }, // south-right"));
 check('boy city: build pays 100 and sets Lv1, upgrade pays 200 and sets Lv2 (max), levels persist to localStorage',

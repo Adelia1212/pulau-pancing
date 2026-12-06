@@ -1031,7 +1031,10 @@ function boyCityInit() {
   // The gate sits at x=0 but the fence centre is x=-37.5, so the two south
   // segments are NOT symmetric: left runs -150..-4 (centre -77, half 73),
   // right runs +4..+75 (centre 39.5, half 35.5).
-  boyCityOuterObstacles = [
+  // (declared const — assigning to an undeclared name throws in a module,
+  // and that killed boyCityInit + the panel; Dell 2026-12-05: the outer
+  // fence was the cause of the stuck loading)
+  const boyCityOuterObstacles = [
     { kind: 'box', cx, cz: cz - h, hx: h, hz: t }, // north
     { kind: 'box', cx: -77, cz: cz + h, hx: 73, hz: t }, // south-left
     { kind: 'box', cx: 39.5, cz: cz + h, hx: 35.5, hz: t }, // south-right
