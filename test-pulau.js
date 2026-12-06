@@ -917,8 +917,8 @@ check('car tilts with the terrain (Dell 2026-12-05: "mobil itu terkubur" on a sl
   html.includes("groundHeight(car.x + rx * w, car.z + rz * w)") &&
   html.includes("carUpdateTransform();") &&
   !html.includes("carGroup.rotation.z = -(S.onCar ? car.turn * 0.03 : 0); // lean into turns"));
-check('asphalt road from the city gate to the beach (Dell 2026-12-05) — a ribbon that follows the terrain from the gate (z=75) to the beach (z=920) at x=0, dark asphalt + dashed white centre line, a flat surface not an obstacle',
-  html.includes('const roadZ0 = cz + h, roadZ1 = 920;') &&
+check('asphalt road from the city gate to the ocean (Dell 2026-12-05/06) — a ribbon that follows the terrain from the gate (z=75) to the pier entrance (PIER.z0, z=939) at x=0, dark asphalt + dashed white centre line, so the destination is clear; a flat surface not an obstacle',
+  html.includes('const roadZ0 = cz + h, roadZ1 = PIER.z0;') &&
   html.includes('const roadHalf = 3, roadStep = 5;') &&
   html.includes('groundHeight(-roadHalf, z) + 0.05') &&
   html.includes('groundHeight(roadHalf, z) + 0.05') &&

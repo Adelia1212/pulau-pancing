@@ -1068,12 +1068,14 @@ function boyCityOuterFence() {
   const street = new THREE.Mesh(new THREE.BoxGeometry(6, 0.15, h * 2), boyCityMat(0xb59a6a, 1));
   street.position.set(0, groundY(0, cz) + 0.05, cz);
   street.receiveShadow = true; g.add(street);
-  // the asphalt road (Dell, 2026-12-05): from the city gate south to the
-  // beach, so Boy can drive the truck to the pier. A ribbon that follows
-  // the terrain (one segment every 5 m), dark asphalt + a dashed white
-  // centre line. It is a flat surface, not an obstacle, so Boy and the
-  // car drive over it freely.
-  const roadZ0 = cz + h, roadZ1 = 920; // gate (z=75) -> beach (z=920)
+  // the asphalt road (Dell, 2026-12-05/06): from the city gate south to
+  // the ocean, so Boy can drive the truck to the pier. A ribbon that
+  // follows the terrain (one segment every 5 m), dark asphalt + a dashed
+  // white centre line. It ends at the pier entrance (PIER.z0) — the road
+  // leads to the pier, and the pier leads into the sea, so the destination
+  // is clear and nobody has to guess where it goes. It is a flat surface,
+  // not an obstacle, so Boy and the car drive over it freely.
+  const roadZ0 = cz + h, roadZ1 = PIER.z0; // gate (z=75) -> pier (z=939)
   const roadHalf = 3, roadStep = 5;
   const roadPts = [];
   for (let z = roadZ0; z <= roadZ1; z += roadStep) roadPts.push(z);
