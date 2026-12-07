@@ -409,7 +409,9 @@ check('3D rod gripped in both hands while fishing', html.includes('rodGroup') &&
 check('autotest covers idle pose / ring zone / rod / cat / clock / camera',
   html.includes("idle pose: arms hang down") && html.includes('ring zone forgiving') && html.includes('3D rod visible while waiting') &&
   html.includes('cat catches up when >15 m behind') && html.includes('clock + phase agree') && html.includes('camera stays out of the hut'));
-check('no external CDN scripts', !/src="https?:\/\//.test(html) && !html.includes('cdn.jsdelivr') && !html.includes('unpkg.com'));
+check('no external CDN scripts (except the Google Sign-In library — it must come from Google, self-hosting it is not supported)',
+  !/src="https?:\/\/(?!accounts\.google\.com\/gsi\/client)/.test(html) && !html.includes('cdn.jsdelivr') && !html.includes('unpkg.com') &&
+  html.includes('<script src="https://accounts.google.com/gsi/client" async defer></script>'));
 // ---- movement direction (2026-12-05, LUMO formula) ----
 // The old code moved in WORLD axes (W = -Z, D = +X) while the camera sat
 // behind the player's heading, so the keys felt random/inverted whenever
@@ -1154,6 +1156,17 @@ check('no white sun glint on the sea (Dell 2026-12-06: the bright white light st
 check('city reset to level 0 for the submission (Dell 2026-12-06): the save key is v2, so the old v1 save (his TEST-coins buildings) is ignored and every plot starts empty at level 0',
   html.includes("const BOY_CITY_SAVE_KEY = 'boyCitySave_v2';") &&
   !html.includes("const BOY_CITY_SAVE_KEY = 'boyCitySave_v1';"));
+
+check('Google login (Dell 2026-12-06): sign in with a Google account — GIS library, client ID constant, sign-in callback, profile display + logout; hidden until a client ID is configured. Email login is NOT possible on a static site (no server), Google handles the sign-in.',
+  html.includes('<script src="https://accounts.google.com/gsi/client" async defer></script>') &&
+  html.includes("const GOOGLE_CLIENT_ID = '';") &&
+  html.includes('function initGoogleLogin()') && html.includes('function onGoogleSignIn(resp)') &&
+  html.includes('function updateGoogleLoginUI()') && html.includes('function googleSignOut()') &&
+  html.includes('window.google.accounts.id.initialize') &&
+  html.includes('window.google.accounts.id.renderButton') &&
+  html.includes('id="google-login-btn"') && html.includes('id="google-user"') &&
+  html.includes("localStorage.getItem('fishingSurvivalGoogleUser')") &&
+  html.includes('initGoogleLogin();') && html.includes('setTimeout(initGoogleLogin, 2000);'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -35,6 +35,9 @@
     border-radius:10px; overflow:hidden; }
   #load-fill { height:100%; width:0%; background:linear-gradient(90deg,#ffe066,#ff9a3d); transition:width .2s; }
   #load-text { margin-top:8px; font-size:14px; font-weight:700; color:#ffe9c9; text-shadow:0 2px 6px #000; }
+  #google-login-wrap { margin-top:14px; display:flex; flex-direction:column; align-items:center; gap:8px; }
+  #google-user { font-size:14px; font-weight:700; color:#fff; text-shadow:0 2px 6px #000; }
+  #google-user button { margin-left:8px; font-size:12px; padding:3px 10px; border-radius:20px; border:1px solid rgba(255,255,255,.5); background:rgba(0,0,0,.4); color:#fff; cursor:pointer; }
   /* ---------- Intro film (Dell 2026-12-06): fullscreen, NO skip ---------- */
   #film-wrap { position:fixed; inset:0; z-index:60; background:#000; display:flex;
     align-items:center; justify-content:center; }
@@ -180,6 +183,10 @@
 <script type="importmap">
 { "imports": { "three": "./three.module.js" } }
 </script>
+<!-- Google Sign-In (Dell 2026-12-06): login with a Google account. The library
+     loads from Google; if it fails (offline) the game still works, login is
+     just unavailable. Needs GOOGLE_CLIENT_ID below (from Google Cloud Console). -->
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
 <div id="app"></div>
@@ -193,6 +200,10 @@
   <div id="load-wrap">
     <div id="load-bar"><div id="load-fill"></div></div>
     <div id="load-text">Downloading Boy, Annisa &amp; Car… 0%</div>
+  </div>
+  <div id="google-login-wrap">
+    <div id="google-login-btn"></div>
+    <div id="google-user"></div>
   </div>
   <div id="controls-box">
     <b>WASD / Arrow keys</b> — walk (hold a key, he keeps walking) &nbsp;·&nbsp; <b>Shift</b> — run<br>
@@ -2930,6 +2941,10 @@ obstacles.push(carObstacle);
 initBeachgoers();
 // Boy's city plots + buildings (after `obstacles` exists — see boyCityInit).
 boyCityInit();
+// Google login (Dell 2026-12-06): init now + retry once the GIS library
+// finishes loading (it is async, so it may not be ready yet).
+initGoogleLogin();
+setTimeout(initGoogleLogin, 2000);
 function obstacleAt(x, z) { // the obstacle at this point, or null
   for (const o of obstacles) {
     if (o.kind === 'box') {
@@ -3892,6 +3907,56 @@ function stopRecording() {
   rec = null;
   $('record-btn').textContent = '⏺️ Record';
   $('record-btn').classList.remove('recording');
+}
+// Google login (Dell 2026-12-06): sign in with a Google account so the game
+// shows who is playing. Email login is NOT possible here — the game is a
+// static site with no server to send verification emails or store passwords;
+// Google handles the whole sign-in, the game only reads the profile.
+// SETUP (one time, Dell's Google account): Google Cloud Console → create an
+// OAuth 2.0 client ID (Web application) → authorized JavaScript origin
+// https://adelia1212.github.io → paste the client ID into GOOGLE_CLIENT_ID.
+// Until then the login button stays hidden and the game works as normal.
+const GOOGLE_CLIENT_ID = '';
+let googleUser = null; // { name, email, picture, sub }
+try { googleUser = JSON.parse(localStorage.getItem('fishingSurvivalGoogleUser') || 'null'); } catch (e) { googleUser = null; }
+function initGoogleLogin() {
+  updateGoogleLoginUI();
+  if (!GOOGLE_CLIENT_ID) return; // not configured yet — login stays hidden
+  try {
+    if (!window.google || !window.google.accounts || !window.google.accounts.id) return;
+    window.google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: onGoogleSignIn, auto_select: false });
+    const holder = document.getElementById('google-login-btn');
+    if (holder) window.google.accounts.id.renderButton(holder, { theme: 'outline', size: 'large', text: 'signin_with' });
+  } catch (e) {}
+}
+function onGoogleSignIn(resp) {
+  try {
+    const payload = JSON.parse(atob(resp.credential.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    googleUser = { name: payload.name, email: payload.email, picture: payload.picture, sub: payload.sub };
+    try { localStorage.setItem('fishingSurvivalGoogleUser', JSON.stringify(googleUser)); } catch (e) {}
+    updateGoogleLoginUI();
+    toast('Welcome, ' + googleUser.name + '! 🎣');
+  } catch (e) {}
+}
+function updateGoogleLoginUI() {
+  const holder = $('google-login-btn'), userEl = $('google-user');
+  if (!holder || !userEl) return;
+  if (googleUser) {
+    holder.style.display = 'none';
+    userEl.innerHTML = (googleUser.picture ? '<img src="' + googleUser.picture + '" alt="" style="width:22px;height:22px;border-radius:50%;vertical-align:middle;"> ' : '') +
+      'Playing as <b>' + googleUser.name + '</b><button id="google-logout-btn">Logout</button>';
+    const out = $('google-logout-btn');
+    if (out) out.onclick = googleSignOut;
+  } else {
+    userEl.innerHTML = '';
+    holder.style.display = GOOGLE_CLIENT_ID ? '' : 'none';
+  }
+}
+function googleSignOut() {
+  googleUser = null;
+  try { localStorage.removeItem('fishingSurvivalGoogleUser'); } catch (e) {}
+  try { if (window.google && window.google.accounts && window.google.accounts.id) window.google.accounts.id.disableAutoSelect(); } catch (e) {}
+  updateGoogleLoginUI();
 }
 // Intro film (Dell 2026-12-06): the approved v2.2 film plays fullscreen
 // BEFORE real play, with NO skip button (drama cinematic rule). It plays
