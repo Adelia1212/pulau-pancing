@@ -1078,6 +1078,16 @@ check('boy city TEST coins button (remove later): +100.000 coins, top-right',
   html.includes("testBtn.id = 'boy-city-test-coins';") &&
   html.includes("testBtn.textContent = '🪙 +100.000 (TEST)';") &&
   html.includes('S.coins += 100000;'));
+check('intro film v2.2 (Dell 2026-12-06): fullscreen overlay, plays on START before real play, NO skip button, remembered once watched, missing film never blocks the game',
+  html.includes('<div id="film-wrap" class="hidden">') &&
+  html.includes('<video id="film-video" preload="auto" playsinline>') &&
+  html.includes('<source src="./film-intro-boy-annisa-v2.2.mp4" type="video/mp4">') &&
+  html.includes('#film-wrap { position:fixed; inset:0; z-index:60;') &&
+  html.includes('function playIntroFilm()') && html.includes('function startGame()') &&
+  html.includes("vid.onended = finish;") && html.includes("vid.onerror = finish;") &&
+  html.includes("localStorage.setItem(FILM_WATCHED_KEY, '1')") &&
+  html.includes("localStorage.getItem(FILM_WATCHED_KEY) === '1'") &&
+  !/film-wrap[\s\S]{0,400}skip/i.test(html));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
