@@ -918,11 +918,10 @@ check('car tilts with the terrain (Dell 2026-12-05: "mobil itu terkubur" on a sl
   html.includes("groundHeight(car.x + rx * w, car.z + rz * w)") &&
   html.includes("carUpdateTransform();") &&
   !html.includes("carGroup.rotation.z = -(S.onCar ? car.turn * 0.03 : 0); // lean into turns"));
-check('asphalt road from the city gate to the ocean (Dell 2026-12-05/06) — a ribbon that follows the terrain from the gate (z=75) to the pier entrance (PIER.z0, z=939) at x=0, dark asphalt + dashed white centre line, so the destination is clear; a flat surface not an obstacle',
-  html.includes('const roadZ0 = cz + h, roadZ1 = PIER.z0;') &&
-  html.includes('const roadHalf = 3, roadStep = 5;') &&
-  html.includes('groundHeight(-roadHalf, z) + 0.05') &&
-  html.includes('groundHeight(roadHalf, z) + 0.05') &&
+check('asphalt road from the city gate to the ocean (Dell 2026-12-05/06) — a ribbon that follows the terrain from the gate (z=75) all the way to the END of the pier (PIER.z1, z=979.5, where the sea is) at x=0, dark asphalt + dashed white centre line, so the destination is clear; a flat surface not an obstacle',
+  html.includes('const roadZ0 = cz + h, roadZ1 = PIER.z1;') &&
+  html.includes('const roadHalf = 3, pierHalf = 2, roadStep = 5;') &&
+  html.includes('PIER.deckY + 0.05') &&
   html.includes('boyCityMat(0x333333, 1)') &&
   html.includes('boyCityMat(0xeeeeee, 1)') &&
   html.includes('dashed centre line'));
@@ -1164,6 +1163,13 @@ check('no white sun glint on the sea (Dell 2026-12-06: the bright white light st
 check('city reset to level 0 for the submission (Dell 2026-12-06): the save key is v2, so the old v1 save (his TEST-coins buildings) is ignored and every plot starts empty at level 0',
   html.includes("const BOY_CITY_SAVE_KEY = 'boyCitySave_v2';") &&
   !html.includes("const BOY_CITY_SAVE_KEY = 'boyCitySave_v1';"));
+
+check('road to the sea (Dell 2026-12-06, recurring request): the asphalt road runs from the city gate all the way to the END of the pier (PIER.z1, where the sea is), not just to the pier entrance — on land it is 6 m wide and follows the terrain, on the pier it narrows to 4 m (deck is 4.4 m wide) and sits flat on the deck',
+  html.includes('const roadZ0 = cz + h, roadZ1 = PIER.z1;') &&
+  html.includes('const roadHalf = 3, pierHalf = 2, roadStep = 5;') &&
+  html.includes('const half = z >= PIER.z0 ? pierHalf : roadHalf;') &&
+  html.includes('PIER.deckY + 0.05') &&
+  html.includes('PIER.deckY + 0.07'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

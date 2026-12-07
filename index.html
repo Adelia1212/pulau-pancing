@@ -1224,18 +1224,26 @@ function boyCityOuterFence() {
   // the asphalt road (Dell, 2026-12-05/06): from the city gate south to
   // the ocean, so Boy can drive the truck to the pier. A ribbon that
   // follows the terrain (one segment every 5 m), dark asphalt + a dashed
-  // white centre line. It ends at the pier entrance (PIER.z0) — the road
-  // leads to the pier, and the pier leads into the sea, so the destination
-  // is clear and nobody has to guess where it goes. It is a flat surface,
-  // not an obstacle, so Boy and the car drive over it freely.
-  const roadZ0 = cz + h, roadZ1 = PIER.z0; // gate (z=75) -> pier (z=939)
-  const roadHalf = 3, roadStep = 5;
+  // white centre line. Dell 2026-12-06: the road must reach the SEA, not
+  // stop at the pier entrance — so it continues ONTO the pier, along the
+  // deck to the very end (PIER.z1, where the fishing spot and the sea are).
+  // On land it is 6 m wide and follows the ground; on the pier it narrows
+  // to 4 m (the wooden deck is only 4.4 m wide) and sits flat on the deck
+  // (deckY + 0.05). It is a flat surface, not an obstacle, so Boy and the
+  // car drive over it freely.
+  const roadZ0 = cz + h, roadZ1 = PIER.z1; // gate (z=75) -> pier end (z=979.5)
+  const roadHalf = 3, pierHalf = 2, roadStep = 5;
   const roadPts = [];
   for (let z = roadZ0; z <= roadZ1; z += roadStep) roadPts.push(z);
   if (roadPts[roadPts.length - 1] !== roadZ1) roadPts.push(roadZ1);
   const rp = [], ri = [];
   roadPts.forEach((z, i) => {
-    rp.push(-roadHalf, groundHeight(-roadHalf, z) + 0.05, z, roadHalf, groundHeight(roadHalf, z) + 0.05, z);
+    // on the pier (z >= PIER.z0) the road is narrower and flat on the deck;
+    // on land it is full width and follows the terrain
+    const half = z >= PIER.z0 ? pierHalf : roadHalf;
+    const yL = z >= PIER.z0 ? PIER.deckY + 0.05 : groundHeight(-half, z) + 0.05;
+    const yR = z >= PIER.z0 ? PIER.deckY + 0.05 : groundHeight(half, z) + 0.05;
+    rp.push(-half, yL, z, half, yR, z);
     if (i > 0) { const a = (i - 1) * 2; ri.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   });
   const roadGeo = new THREE.BufferGeometry();
@@ -1244,11 +1252,13 @@ function boyCityOuterFence() {
   roadGeo.computeVertexNormals();
   const road = new THREE.Mesh(roadGeo, boyCityMat(0x333333, 1));
   road.receiveShadow = true; g.add(road);
-  // dashed centre line (white, one merged mesh, a 2 m dash every 6 m)
+  // dashed centre line (white, one merged mesh, a 2 m dash every 6 m) —
+  // runs the whole road, land + pier, so the way to the sea is unmissable
   const dp = [], di = [];
   let dashI = 0;
   for (let z = roadZ0 + 3; z < roadZ1 - 2; z += 6) {
-    const y0 = groundHeight(0, z) + 0.07, y1 = groundHeight(0, z + 2) + 0.07;
+    const y0 = z >= PIER.z0 ? PIER.deckY + 0.07 : groundHeight(0, z) + 0.07;
+    const y1 = z + 2 >= PIER.z0 ? PIER.deckY + 0.07 : groundHeight(0, z + 2) + 0.07;
     dp.push(-0.08, y0, z, 0.08, y0, z, -0.08, y1, z + 2, 0.08, y1, z + 2);
     const a = dashI * 4; di.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); dashI++;
   }
