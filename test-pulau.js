@@ -1092,6 +1092,13 @@ check('loading screen background (Dell 2026-12-06): Boy + Annisa pier render as 
   html.includes("url('./loading-bg.png') center/cover no-repeat") &&
   html.includes('#title { position:fixed; inset:0; z-index:40;') &&
   /#title \{[^}]*linear-gradient\([^}]*\), url\('\.\/loading-bg\.png'\)/.test(html));
+check('background music while playing (Dell 2026-12-06): gentle looping pentatonic melody + soft chords, synthesized with WebAudio (no external file), quiet, respects mute, starts when the game starts (after the film)',
+  html.includes('function startMusic()') && html.includes('function musicTone(') &&
+  html.includes('MUSIC_MELODY') && html.includes('MUSIC_CHORDS') &&
+  html.includes('musicTimer = setInterval(') &&
+  html.includes('audio(); startMusic(); S.started = true;') &&
+  html.includes('if (S.muted) return;') &&
+  !/startMusic\(\)[\s\S]{0,200}film-video/.test(html));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
