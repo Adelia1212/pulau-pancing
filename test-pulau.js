@@ -85,7 +85,7 @@ check('PERMANENT DAYTIME (Dell 2026-12-05: no night, day forever — the sea onl
 check('T key no longer skips time (clock is frozen)', !html.includes('S.time = (S.time + 1 / 24)') && html.includes('Always daytime now'));
 check('lights go cool blue at night (fixed warm hemi/fill washed the dark water maroon)', html.includes('hemi.color.set(0xffd9a0).lerp(NIGHT_BLUE, nightK)') && html.includes('fillLight.color.set(0xffb0a8).lerp(NIGHT_BLUE, nightK)') && html.includes('sun.color.set(0xffb347).lerp(NIGHT_BLUE, nightK)'));
 check('nightK defined once, before the lights use it', (html.match(/const nightK =/g) || []).length === 1);
-check('water ignores fog (fog painted the far sea pink/orange/purple — Dell saw it live 2026-12-05)', html.includes('color: 0x1f7fc8, transparent: true, opacity: 0.85, shininess: 140, specular: 0xd6ecff, fog: false'));
+check('water ignores fog (fog painted the far sea pink/orange/purple — Dell saw it live 2026-12-05)', html.includes('color: 0x1f7fc8, transparent: true, opacity: 0.85, shininess: 0, specular: 0x000000, fog: false'));
 check('morning palette PINNED: frozen 09:36 (t=0.40) must be pure MORNING, not 37% lerped toward SUNSET (Dell screenshot 2026-12-05: 09:36 live but sky orange, sea purple)', (html.match(/label: '☀️ MORNING'/g) || []).length >= 2 && html.includes("{ t: 0.45, top: 0x5a7ab8"));
 check('water specular is COOL pale blue, not warm orange (orange specular 0xffc46b + warm lights washed the blue sea purple at 09:36 — Dell screenshot 2026-12-05)', !html.includes('specular: 0xffc46b'));
 check('sun climbs HIGH in the morning (old: z=-300, y 6..51, only ~8 degrees up at 09:36 so the scene read as sunset — Dell screenshot 2026-12-05)', html.includes('10 + elev * 90, -180') && html.includes('.setZ(-181)'));
@@ -1146,6 +1146,10 @@ check('audio master bus (recording support): all game sounds flow through audioO
   html.includes('audioOut = AC.createGain();') && html.includes('audioOut.connect(AC.destination);') &&
   html.includes('ambientGain.connect(audioOut)') &&
   html.includes('g.connect(audioOut || ac.destination)'));
+
+check('no white sun glint on the sea (Dell 2026-12-06: the bright white light streak on the water ruined the mood) — the wave sea material has no specular highlight anymore',
+  html.includes('specular: 0x000000') && html.includes('shininess: 0,') &&
+  !html.includes('specular: 0xd6ecff'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

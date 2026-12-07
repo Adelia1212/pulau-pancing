@@ -771,7 +771,7 @@ let cloudMat = null;
 // them. Mesh spacing 6.25 m still resolves the shortest 12 m swell.
 const waterGeo = new THREE.PlaneGeometry(600, 600, 96, 96);
 waterGeo.rotateX(-Math.PI / 2);
-const waterMat = new THREE.MeshPhongMaterial({ color: 0x1f7fc8, transparent: true, opacity: 0.85, shininess: 140, specular: 0xd6ecff, fog: false });
+const waterMat = new THREE.MeshPhongMaterial({ color: 0x1f7fc8, transparent: true, opacity: 0.85, shininess: 0, specular: 0x000000, fog: false }); // Dell 2026-12-06: NO specular — the sun's bright white glint streak on the sea ruined the mood, so the water is matte now (still blue + wavy, just no white beam).
 const water = new THREE.Mesh(waterGeo, waterMat);
 water.position.set(PIER.x, PIER.seaY, PIER.spotZ);
 scene.add(water);
