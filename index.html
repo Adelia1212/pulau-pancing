@@ -392,7 +392,7 @@ const PIER = {
   rockX: -55, rockZ: 962,              // West Rock spot (locked, on a shore rock)
   hutX: -32, hutZ: 922,                // hut on the beach
   lightX: 70, lightZ: 1095,            // lighthouse rock offshore
-  moorX: 6, moorZ: 982,                // boat mooring beside the pier end (deep water, r=982, seabed -12; the pier end is at z=977)
+  moorX: 6, moorZ: 976,                // boat mooring BESIDE the pier (Dell 2026-12-06: moved back from 982 — it stuck out past the pier end, and getting off landed Boy on the pier's edge/corner where he could not move). The pier end is at z=977.
   spawnX: 0, spawnZ: 938,              // player spawn on the beach
   catX: 1.8, catZ: 940,                // cat home, next to the spawn
   seaY: -2.15,                         // wave-sea plane height (5 cm above the module's flat ocean at -2.2, so no z-fighting)
@@ -2988,7 +2988,7 @@ function boardBoat() {
   S.heading = boat.heading;
   if (fisherman) { fisherman.position.copy(S.pos); fisherman.rotation.y = boat.heading; playAnim('idle'); }
   toast('On the boat! ⛵ W throttle, S brake/reverse, A/D steer — E get off at the pier');
-  say('Ayo, Annisa! Kita ke tengah laut!', 'fisherman');
+  say('Come on, Annisa! Let us head out to sea!', 'fisherman');
 }
 function disembarkBoat() {
   if (!S.onBoat) return;
@@ -2999,9 +2999,12 @@ function disembarkBoat() {
   }
   S.onBoat = false;
   boat.speed = 0; boat.turn = 0;
-  // step onto the nearest point of the pier deck
-  const dx = Math.max(-2.2, Math.min(2.2, boat.x));
-  const dz = Math.max(PIER.z0, Math.min(978.5, boat.z));
+  // step onto the pier deck, WELL inside the walkable area — the old spot
+  // clamped to (2.2, 978.5), exactly the pier's edge/corner, outside the
+  // walkable half-width (2.1) and end (978.0), so Boy could not move at all
+  // (Dell 2026-12-06: he got stuck every time he got off the boat).
+  const dx = Math.max(-1.5, Math.min(1.5, boat.x));
+  const dz = Math.max(PIER.z0 + 1, Math.min(977, boat.z));
   S.pos.set(dx, PIER.deckY, dz);
   S.heading = 0;
   if (fisherman) { fisherman.position.copy(S.pos); fisherman.rotation.y = 0; playAnim('idle'); }
@@ -3045,7 +3048,7 @@ function boardCar() {
   S.heading = car.heading;
   if (fisherman) { fisherman.position.copy(S.pos); fisherman.rotation.y = car.heading; playAnim('idle'); }
   toast('In the car! 🚗 W throttle, S brake/reverse, A/D steer — E get off anywhere');
-  say('Ayo, Annisa! Kita ke kota!', 'fisherman');
+  say('Come on, Annisa! Let us head to the city!', 'fisherman');
 }
 function disembarkCar() {
   if (!S.onCar) return;
@@ -3523,7 +3526,7 @@ function saveCatch() {
     S.legendaryCaught = true;
     try { localStorage.setItem('pulau-legendary', '1'); } catch (e) {}
     sfx.legendary();
-    say('AKU DAPAT IKAN CAHAYA! Legenda Boy & Annisa akhirnya ketangkap!!');
+    say('I CAUGHT THE LIGHT FISH! The legend of Boy & Annisa is finally caught!!');
     $('legendary-text').textContent = 'You caught the Light Fish — the glowing legend of Boy & Annisa! +500 coins!';
     $('legendary').classList.remove('hidden');
     banner('✨ LEGENDARY CAUGHT! ✨', f.name + ' — +' + coins + ' coins', 5000);

@@ -188,12 +188,13 @@ check('cat follows faster than walk + teleports when >15 m behind', html.include
 check('boat seated low in the water (y -2.7, rides waveHeight) at the pier mooring',
   html.includes('PIER.moorX,') && html.includes('-2.7,') && html.includes('PIER.moorZ') && html.includes('waveHeight(boat.x, boat.z)'));
 // ---- rideable boat (2026-12-05, Dell: sail out to the middle of the sea and fish) ----
-// The little blue boat is moored beside the pier end (deep water, r=982,
-// seabed -12 — measured from the island module, not guessed). Board it
+// The little blue boat is moored BESIDE the pier (Dell 2026-12-06: moved
+// back from moorZ 982 — it stuck out past the pier end, and getting off
+// landed Boy on the pier's edge/corner where he could not move). Board it
 // (E / ⛵ button), sail car-style (W throttle, S reverse, A/D steer), fish
 // from the deck anywhere at sea, get off only back at the pier.
-check('boat: moored beside the pier end in deep water (moorX 6, moorZ 982)',
-  html.includes('moorX: 6, moorZ: 982') && html.includes('PIER.moorX,') && html.includes('PIER.moorZ'));
+check('boat: moored beside the pier (moorX 6, moorZ 976)',
+  html.includes('moorX: 6, moorZ: 976') && html.includes('PIER.moorX,') && html.includes('PIER.moorZ'));
 check('boat: CFG speeds (max 8, reverse 2.5, turn 0.55)',
   html.includes('boatMaxSpeed: 8') && html.includes('boatReverseSpeed: 2.5') && html.includes('boatTurnRate: 0.55'));
 check('boat: board/disembark on E key + touch BOAT button',
@@ -1117,6 +1118,17 @@ check('spoken dialogue (Dell 2026-12-06): Boy and the cat SPEAK their lines with
   html.includes("$('speech-text').style.display = spoken ? 'none' : '';") &&
   html.includes("if (S.muted) return false;") &&
   html.includes("window.speechSynthesis.cancel();"));
+
+check('boat mooring moved back + disembark lands on walkable pier (Dell 2026-12-06: Boy got stuck every time he got off the boat) — the boat now sits BESIDE the pier (moorZ 976, not past the end at 982), and disembark clamps to well inside the walkable pier (x ±1.5, z ≤ 977), not the edge/corner (2.2, 978.5) outside the walkable half-width 2.1 / end 978.0',
+  html.includes('moorX: 6, moorZ: 976,') &&
+  html.includes("const dx = Math.max(-1.5, Math.min(1.5, boat.x));") &&
+  html.includes("const dz = Math.max(PIER.z0 + 1, Math.min(977, boat.z));") &&
+  !html.includes("const dx = Math.max(-2.2, Math.min(2.2, boat.x));"));
+check('missed Indonesian say() lines now English (board boat/car + legendary catch)',
+  html.includes("say('Come on, Annisa! Let us head out to sea!', 'fisherman');") &&
+  html.includes("say('Come on, Annisa! Let us head to the city!', 'fisherman');") &&
+  html.includes("say('I CAUGHT THE LIGHT FISH! The legend of Boy & Annisa is finally caught!!');") &&
+  !html.includes("say('Ayo, Annisa!") && !html.includes('AKU DAPAT IKAN CAHAYA'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
