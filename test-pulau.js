@@ -1088,6 +1088,10 @@ check('intro film v2.2 (Dell 2026-12-06): fullscreen overlay, plays on START bef
   html.includes("localStorage.setItem(FILM_WATCHED_KEY, '1')") &&
   html.includes("localStorage.getItem(FILM_WATCHED_KEY) === '1'") &&
   !/film-wrap[\s\S]{0,400}skip/i.test(html));
+check('loading screen background (Dell 2026-12-06): Boy + Annisa pier render as the title/loading backdrop, gradient kept on top so text stays readable',
+  html.includes("url('./loading-bg.png') center/cover no-repeat") &&
+  html.includes('#title { position:fixed; inset:0; z-index:40;') &&
+  /#title \{[^}]*linear-gradient\([^}]*\), url\('\.\/loading-bg\.png'\)/.test(html));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
