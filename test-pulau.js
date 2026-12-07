@@ -1013,7 +1013,7 @@ check('boy city: 7 plots on the same city slots (townhall, house, farm, storage,
   html.includes('const BOY_CITY_MAX_LEVEL = 2;') &&
   html.includes('const BOY_CITY_BUILD_COST = 100;') &&
   html.includes('const BOY_CITY_UPGRADE_COST = 200;') &&
-  html.includes("const BOY_CITY_SAVE_KEY = 'boyCitySave_v1';") &&
+  html.includes("const BOY_CITY_SAVE_KEY = 'boyCitySave_v2';") &&
   ['townhall', 'house', 'farm', 'storage', 'workshop', 'lumbermill', 'quarry'].every((t) => html.includes(`type: '${t}'`)));
 check('boy city: empty plots (foundation pad + corner posts + sign, walkable) and new building models per type, Lv1 basic / Lv2 bigger + detail',
   html.includes('function boyCityPlotVisual(plot, slot)') &&
@@ -1150,6 +1150,10 @@ check('audio master bus (recording support): all game sounds flow through audioO
 check('no white sun glint on the sea (Dell 2026-12-06: the bright white light streak on the water ruined the mood) — the wave sea material has no specular highlight anymore',
   html.includes('specular: 0x000000') && html.includes('shininess: 0,') &&
   !html.includes('specular: 0xd6ecff'));
+
+check('city reset to level 0 for the submission (Dell 2026-12-06): the save key is v2, so the old v1 save (his TEST-coins buildings) is ignored and every plot starts empty at level 0',
+  html.includes("const BOY_CITY_SAVE_KEY = 'boyCitySave_v2';") &&
+  !html.includes("const BOY_CITY_SAVE_KEY = 'boyCitySave_v1';"));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
