@@ -1336,14 +1336,6 @@ function boyCityCreatePanel() {
   panel.appendChild(btn);
   document.body.appendChild(panel);
   boyCityPanel = panel; boyCityPanelTitle = title; boyCityPanelMsgEl = msg; boyCityPanelBtn = btn;
-  // TEST coins button (top-right) so Dell can try building without fishing
-  // first. TEST ONLY — remove when the economy is ready.
-  const testBtn = document.createElement('button');
-  testBtn.id = 'boy-city-test-coins';
-  testBtn.textContent = '🪙 +100.000 (TEST)';
-  testBtn.style.cssText = 'position:fixed;top:64px;right:12px;z-index:30;font-size:13px;padding:6px 10px;border-radius:8px;border:1px solid #f1c40f;background:rgba(20,30,45,0.85);color:#f1c40f;cursor:pointer;';
-  testBtn.addEventListener('click', () => { S.coins += 100000; boyCityRefreshPanel(); });
-  document.body.appendChild(testBtn);
 }
 function boyCityPanelMsg(t) { if (boyCityPanelMsgEl) boyCityPanelMsgEl.textContent = t || ''; }
 function boyCityRefreshPanel() {

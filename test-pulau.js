@@ -1074,10 +1074,9 @@ check('boy city: init runs after obstacles exists (no TDZ) and the panel updates
     const m = html.indexOf('updateMovement(dt);');
     return o > 0 && b > o && a > 0 && m > a;
   })());
-check('boy city TEST coins button (remove later): +100.000 coins, top-right',
-  html.includes("testBtn.id = 'boy-city-test-coins';") &&
-  html.includes("testBtn.textContent = '🪙 +100.000 (TEST)';") &&
-  html.includes('S.coins += 100000;'));
+check('TEST coins button REMOVED (Dell 2026-12-06): no more +100.000 (TEST) button — the economy is real now, no free test coins',
+  !html.includes("boy-city-test-coins") && !html.includes('+100.000 (TEST)') &&
+  !html.includes('S.coins += 100000'));
 check('intro film v2.2 (Dell 2026-12-06): fullscreen overlay, plays on START before real play, NO skip button, remembered once watched, missing film never blocks the game',
   html.includes('<div id="film-wrap" class="hidden">') &&
   html.includes('<video id="film-video" preload="auto" playsinline>') &&
