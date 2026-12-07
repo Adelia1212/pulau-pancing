@@ -1108,5 +1108,15 @@ check('full English (Dell 2026-12-06): no Indonesian visible string remains — 
   html.includes('Light Fish') && html.includes('Koi Fish') && html.includes('Save to Basket') &&
   html.includes('Old Man Fisher') && html.includes('White Cat') && html.includes('Meow!'));
 
+check('spoken dialogue (Dell 2026-12-06): Boy and the cat SPEAK their lines with the browser speech synthesis instead of showing text — voice is primary, text only as fallback when muted/unsupported; Boy low voice, cat high voice',
+  html.includes('function speakLine(text, who)') && html.includes('function pickVoice(who)') &&
+  html.includes('window.speechSynthesis') && html.includes('SpeechSynthesisUtterance') &&
+  html.includes("u.pitch = who === 'cat' ? 1.6 : 0.8") &&
+  html.includes('const spoken = speakLine(item.text, item.who);') &&
+  html.includes("$('speech-text').textContent = spoken ? '' : item.text;") &&
+  html.includes("$('speech-text').style.display = spoken ? 'none' : '';") &&
+  html.includes("if (S.muted) return false;") &&
+  html.includes("window.speechSynthesis.cancel();"));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
