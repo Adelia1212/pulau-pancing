@@ -216,109 +216,52 @@ function getTerrainHeight(x, z, config = TERRAIN_CONFIG) {
         config.islandRadius
     );
 
-    const normalizedDistance = distance / boundary;
+    const nd = distance / boundary;
 
     const noise = terrainNoise(x, z);
 
     // Area di luar pulau
-    if (normalizedDistance >= 1.04) {
+    if (nd >= 1.04) {
 
         return -12;
 
     }
 
-    // ==============================================
-    // CITY AREA
-    // ==============================================
+    // Zone heights — each one extrapolates smoothly outside its own band
+    // (the smoothSteps clamp to 0/1), so any zone can be evaluated at any nd.
+    const cityH = 1.5 + noise * 0.25;
+    const borderH =
+        1.5 +
+        Math.sin(x * 0.008) * 2 +
+        Math.cos(z * 0.009) * 2 +
+        noise * 2;
+    const hillH =
+        7 +
+        Math.sin(x * 0.008) * 8 +
+        Math.cos(z * 0.009) * 7 +
+        noise * 10;
+    const forestH = lerp(3, hillH, smoothStep(0.66, 0.82, nd));
+    const outerH = lerp(20 + noise * 5, 7, smoothStep(0.82, 0.94, nd));
+    const beachH = lerp(7, -2.5, smoothStep(0.94, 1.04, nd));
 
-    if (normalizedDistance <= config.cityRadius) {
-
-        const gentleVariation = noise * 0.25;
-
-        return 1.5 + gentleVariation;
-
-    }
-
-    // ==============================================
-    // CITY BORDER
-    // ==============================================
-
-    if (normalizedDistance < 0.66) {
-
-        const variation =
-            Math.sin(x * 0.008) * 2 +
-            Math.cos(z * 0.009) * 2 +
-            noise * 2;
-
-        return 1.5 + variation;
-
-    }
-
-    // ==============================================
-    // FOREST AND HILLS
-    // ==============================================
-
-    if (normalizedDistance < 0.82) {
-
-        const hillBlend = smoothStep(
-            0.66,
-            0.82,
-            normalizedDistance
-        );
-
-        const hills =
-            Math.sin(x * 0.008) * 8 +
-            Math.cos(z * 0.009) * 7 +
-            noise * 10;
-
-        const hillHeight = 7 + hills;
-
-        return lerp(
-            3,
-            hillHeight,
-            hillBlend
-        );
-
-    }
-
-    // ==============================================
-    // OUTER HILLS
-    // ==============================================
-
-    if (normalizedDistance < 0.94) {
-
-        const slopeBlend = smoothStep(
-            0.82,
-            0.94,
-            normalizedDistance
-        );
-
-        const height =
-            20 + noise * 5;
-
-        return lerp(
-            height,
-            7,
-            slopeBlend
-        );
-
-    }
-
-    // ==============================================
-    // BEACH
-    // ==============================================
-
-    const beachBlend = smoothStep(
-        0.94,
-        1.04,
-        normalizedDistance
-    );
-
-    return lerp(
-        7,
-        -2.5,
-        beachBlend
-    );
+    // FIX (Dell, 2026-12-06): the zone borders were cliffs — the height
+    // jumped (up to ~9 m at the forest/outer border on the slope to the
+    // sea) while the visible mesh is a smooth ramp, so the car sank under
+    // the visible ground. Blend each border over a 0.05 band (~50 m) so
+    // the height is continuous like the mesh. Outside the bands every zone
+    // keeps its exact original height (city, beach and pier are untouched).
+    // The 0.94 border needs no blend: outer and beach both give 7 there.
+    const B = 0.025;
+    const blend = (lo, hi, border) =>
+        lerp(lo, hi, smoothStep(border - B, border + B, nd));
+    if (nd < config.cityRadius - B) return cityH;
+    if (nd < config.cityRadius + B) return blend(cityH, borderH, config.cityRadius);
+    if (nd < 0.66 - B) return borderH;
+    if (nd < 0.66 + B) return blend(borderH, forestH, 0.66);
+    if (nd < 0.82 - B) return forestH;
+    if (nd < 0.82 + B) return blend(forestH, outerH, 0.82);
+    if (nd < 0.94) return outerH;
+    return beachH;
 
 }
 

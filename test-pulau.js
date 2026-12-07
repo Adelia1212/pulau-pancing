@@ -1171,5 +1171,13 @@ check('road to the sea (Dell 2026-12-06, recurring request): the asphalt road ru
   html.includes('PIER.deckY + 0.05') &&
   html.includes('PIER.deckY + 0.07'));
 
+const terrain = fs.readFileSync(path.join(__dirname, 'boy-annisa', 'island-terrain.js'), 'utf8');
+check('terrain cliffs smoothed (Dell 2026-12-06: the car sank into the ground on the slope to the sea — the height function jumped ~9 m at the forest/outer zone border while the visible mesh is a smooth ramp, so the car ended up buried under the visible ground; the borders are now blended over a 0.05 band so the height is continuous like the mesh; city, beach and pier heights are unchanged)',
+  terrain.includes('const blend = (lo, hi, border) =>') &&
+  terrain.includes('blend(cityH, borderH, config.cityRadius)') &&
+  terrain.includes('blend(borderH, forestH, 0.66)') &&
+  terrain.includes('blend(forestH, outerH, 0.82)') &&
+  terrain.includes('const B = 0.025;'));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
