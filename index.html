@@ -62,6 +62,8 @@
   .hud-btn { background:rgba(10,6,24,.6); color:#ffd94a; border:2px solid rgba(255,217,74,.6);
     border-radius:20px; padding:7px 14px; font-weight:700; font-size:14px; cursor:pointer; }
   .hud-btn:hover { background:rgba(255,217,74,.25); }
+  #record-btn.recording { background:#c0392b; border-color:#ff6b5e; color:#fff; animation:recblink 1s steps(2) infinite; }
+  @keyframes recblink { 50% { background:#8e2418; } }
   #banner { position:absolute; left:50%; top:22%; transform:translate(-50%,-10px); text-align:center;
     opacity:0; transition:opacity .4s, transform .4s; pointer-events:none; width:92%; }
   #banner.show { opacity:1; transform:translate(-50%,0); }
@@ -222,6 +224,7 @@
   <div id="hud-tr">
     <button class="hud-btn" id="shop-btn">🛒 Shop (U)</button>
     <button class="hud-btn" id="mute-btn">🔊 Sound</button>
+    <button class="hud-btn" id="record-btn">⏺️ Record</button>
   </div>
   <div id="banner"><div id="banner-title"></div><div id="banner-sub"></div></div>
   <div id="toast"></div>
@@ -550,10 +553,13 @@ window.addEventListener('error', (e) => { S.errors.push(String(e.message || e.er
 /* ================================================================
    Audio — all synthesized with WebAudio, no external files
    ================================================================ */
-let AC = null, ambientGain = null;
+let AC = null, ambientGain = null, audioOut = null; // audioOut = master bus:
+// every game sound flows through it (waves, SFX, music) so the in-game
+// recorder can tap it for the video's audio track (Dell 2026-12-06).
 function audio() {
   if (!AC) {
     AC = new (window.AudioContext || window.webkitAudioContext)();
+    audioOut = AC.createGain(); audioOut.gain.value = 1; audioOut.connect(AC.destination);
     // gentle wave ambience: looping filtered noise
     const len = AC.sampleRate * 3, buf = AC.createBuffer(1, len, AC.sampleRate);
     const d = buf.getChannelData(0);
@@ -561,7 +567,7 @@ function audio() {
     const src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
     const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
     ambientGain = AC.createGain(); ambientGain.gain.value = 0.05;
-    src.connect(f); f.connect(ambientGain); ambientGain.connect(AC.destination); src.start();
+    src.connect(f); f.connect(ambientGain); ambientGain.connect(audioOut); src.start();
   }
   if (AC.state === 'suspended') AC.resume();
   return AC;
@@ -574,7 +580,7 @@ function tone(freq, dur, type, vol, slideTo) {
     if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, ac.currentTime + dur);
     g.gain.setValueAtTime(vol || 0.18, ac.currentTime);
     g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
-    o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + dur);
+    o.connect(g); g.connect(audioOut || ac.destination); o.start(); o.stop(ac.currentTime + dur);
   } catch (e) {}
 }
 function whoosh() {
@@ -588,7 +594,7 @@ function whoosh() {
     f.frequency.setValueAtTime(400, ac.currentTime);
     f.frequency.exponentialRampToValueAtTime(2400, ac.currentTime + 0.45);
     const g = ac.createGain(); g.gain.value = 0.22;
-    s.connect(f); f.connect(g); g.connect(ac.destination); s.start();
+    s.connect(f); f.connect(g); g.connect(audioOut || ac.destination); s.start();
   } catch (e) {}
 }
 const sfx = {
@@ -618,7 +624,7 @@ function musicTone(freq, dur, vol) {
     g.gain.setValueAtTime(0.0001, ac.currentTime);
     g.gain.exponentialRampToValueAtTime(vol, ac.currentTime + 0.08);
     g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
-    o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + dur + 0.05);
+    o.connect(g); g.connect(audioOut || ac.destination); o.start(); o.stop(ac.currentTime + dur + 0.05);
   } catch (e) {}
 }
 function startMusic() {
@@ -3749,6 +3755,7 @@ window.addEventListener('keydown', (e) => {
   S.keys[k] = true;
   if (k === 'u') toggleShop();
   if (k === 'm') toggleMute();
+  if (k === 'r') { if (rec) stopRecording(); else startRecording(); }
   if (k === 'escape' || k === 'p') togglePause();
   if (k === 't') { toast('Always daytime now — no night in this game 🌞'); }
   if (k === 'e') { if (S.onBoat) disembarkBoat(); else if (S.onCar) disembarkCar(); else if (nearBoat()) boardBoat(); else if (nearCar()) boardCar(); } // rideable boat + car (Dell 2026-12-05)
@@ -3819,6 +3826,71 @@ function toggleMute() {
   S.muted = !S.muted;
   $('mute-btn').textContent = S.muted ? '🔇 Muted' : '🔊 Sound';
 }
+// In-game recording (Dell 2026-12-06): a Record button in the HUD captures
+// the game canvas + game audio (waves, music, SFX) to a .webm file with
+// MediaRecorder, so Dell just clicks Record, plays, clicks Stop, and gets
+// the gameplay video for the BiP video — no external screen recorder.
+// NO time limit (Dell: he will ride the boat, go to the city, drive the
+// car, catch fish in one long session, and Muse edits + stitches it).
+// Works on PC and HP (it is a normal button + the R key).
+let rec = null; // { recorder, timer }
+function startRecording() {
+  if (rec) return;
+  if (!S.started) { toast('Start the game first, then record! 🎬'); return; }
+  try {
+    if (typeof MediaRecorder === 'undefined' || !renderer.domElement.captureStream) {
+      toast('Recording is not supported in this browser. 🎬'); return;
+    }
+    const tracks = renderer.domElement.captureStream(30).getVideoTracks().slice();
+    let recDest = null;
+    try {
+      audio(); // ensure the AudioContext + master bus exist
+      if (audioOut) {
+        recDest = AC.createMediaStreamDestination();
+        audioOut.connect(recDest);
+        tracks.push(...recDest.stream.getAudioTracks());
+      }
+    } catch (e) { /* video-only recording */ }
+    const stream = new MediaStream(tracks);
+    const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+      .find((m) => { try { return MediaRecorder.isTypeSupported(m); } catch (e) { return false; } }) || '';
+    const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+    const chunks = [];
+    recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => {
+      try { if (recDest && audioOut) audioOut.disconnect(recDest); } catch (e) {}
+      const blob = new Blob(chunks, { type: 'video/webm' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const d = new Date(), pad = (n) => String(n).padStart(2, '0');
+      a.href = url;
+      a.download = 'fishing-survival-gameplay-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.webm';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      toast('Recording saved! 🎬 Send the .webm file to Muse for the BiP video.');
+    };
+    recorder.start(500);
+    const startAt = performance.now();
+    const timer = setInterval(() => {
+      const s = Math.floor((performance.now() - startAt) / 1000);
+      $('record-btn').textContent = '⏹️ Stop (' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ')';
+    }, 1000);
+    rec = { recorder, timer };
+    $('record-btn').textContent = '⏹️ Stop (0:00)';
+    $('record-btn').classList.add('recording');
+    toast('Recording gameplay… 🎬 Click Stop when done. No time limit!');
+  } catch (e) {
+    toast('Could not start recording. 🎬');
+  }
+}
+function stopRecording() {
+  if (!rec) return;
+  clearInterval(rec.timer);
+  try { rec.recorder.stop(); } catch (e) {}
+  rec = null;
+  $('record-btn').textContent = '⏺️ Record';
+  $('record-btn').classList.remove('recording');
+}
 // Intro film (Dell 2026-12-06): the approved v2.2 film plays fullscreen
 // BEFORE real play, with NO skip button (drama cinematic rule). It plays
 // once per browser (remembered in localStorage); later START clicks go
@@ -3863,6 +3935,7 @@ $('start-btn').onclick = () => {
 $('shop-btn').onclick = () => toggleShop();
 $('shop-close').onclick = () => toggleShop();
 $('mute-btn').onclick = () => toggleMute();
+$('record-btn').onclick = () => { if (rec) stopRecording(); else startRecording(); };
 $('pause-close').onclick = () => togglePause();
 $('legendary-close').onclick = () => $('legendary').classList.add('hidden');
 $('catch-save-btn').onclick = () => saveCatch();

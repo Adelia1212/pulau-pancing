@@ -1130,5 +1130,22 @@ check('missed Indonesian say() lines now English (board boat/car + legendary cat
   html.includes("say('I CAUGHT THE LIGHT FISH! The legend of Boy & Annisa is finally caught!!');") &&
   !html.includes("say('Ayo, Annisa!") && !html.includes('AKU DAPAT IKAN CAHAYA'));
 
+check('in-game recording (Dell 2026-12-06): Record button in the HUD captures the game canvas + game audio to a .webm file — NO time limit (Dell records boat + city + car + fishing in one long session, Muse edits + stitches it); button + R key toggle, red blinking state + timer while recording',
+  html.includes('<button class="hud-btn" id="record-btn">⏺️ Record</button>') &&
+  html.includes('function startRecording()') && html.includes('function stopRecording()') &&
+  html.includes('renderer.domElement.captureStream(30)') && html.includes('new MediaRecorder(') &&
+  html.includes('audioOut.connect(recDest)') && html.includes('createMediaStreamDestination') &&
+  html.includes("a.download = 'fishing-survival-gameplay-'") &&
+  html.includes("$('record-btn').onclick = () => { if (rec) stopRecording(); else startRecording(); };") &&
+  html.includes("if (k === 'r') { if (rec) stopRecording(); else startRecording(); }") &&
+  html.includes('#record-btn.recording') &&
+  !/startRecording\(\)[\s\S]{0,400}setTimeout\(\(\) => stopRecording/.test(html) &&
+  html.includes('No time limit!'));
+check('audio master bus (recording support): all game sounds flow through audioOut so the recorder can tap them',
+  html.includes('let AC = null, ambientGain = null, audioOut = null;') &&
+  html.includes('audioOut = AC.createGain();') && html.includes('audioOut.connect(AC.destination);') &&
+  html.includes('ambientGain.connect(audioOut)') &&
+  html.includes('g.connect(audioOut || ac.destination)'));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
