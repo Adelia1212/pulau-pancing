@@ -184,13 +184,13 @@
 
 <div id="title">
   <h1>FISHING SURVIVAL</h1>
-  <h2>🎣 Memancing santai di daratan pesisir — bersama kucing putihmu</h2>
+  <h2>🎣 Relaxing fishing on the coast — with your white cat</h2>
   <p class="tag">Cast your line from the dock, catch koi, catfish and rare fish,
     earn coins, upgrade your rod — and become the legend of the coast.</p>
-  <button id="start-btn" disabled>⏳ Memuat karakter…</button>
+  <button id="start-btn" disabled>⏳ Loading characters…</button>
   <div id="load-wrap">
     <div id="load-bar"><div id="load-fill"></div></div>
-    <div id="load-text">Mengunduh Boy, Annisa &amp; Mobil… 0%</div>
+    <div id="load-text">Downloading Boy, Annisa &amp; Car… 0%</div>
   </div>
   <div id="controls-box">
     <b>WASD / Arrow keys</b> — walk (hold a key, he keeps walking) &nbsp;·&nbsp; <b>Shift</b> — run<br>
@@ -226,7 +226,7 @@
   <div id="banner"><div id="banner-title"></div><div id="banner-sub"></div></div>
   <div id="toast"></div>
   <div id="speech-bubble" class="hidden">
-    <div id="speech-name">🎣 Pak Tua Pancing <span id="speech-mouth"></span></div>
+    <div id="speech-name">🎣 Old Man Fisher <span id="speech-mouth"></span></div>
     <div id="speech-text"></div>
   </div>
   <div id="reel-wrap" class="hidden">
@@ -261,7 +261,7 @@
 <div id="legendary" class="overlay hidden">
   <div class="panel" id="legendary-panel">
     <h2>✨ LEGENDARY CAUGHT! ✨</h2>
-    <p class="sub" id="legendary-text">You caught the Ikan Cahaya — the glowing legend of Boy & Annisa!</p>
+    <p class="sub" id="legendary-text">You caught the Light Fish — the glowing legend of Boy & Annisa!</p>
     <button class="close-btn" id="legendary-close">Keep Fishing!</button>
   </div>
 </div>
@@ -269,10 +269,10 @@
 <div id="catch-show" class="overlay hidden">
   <div class="panel" id="catch-panel">
     <canvas id="catch-fish-canvas" width="360" height="220"></canvas>
-    <h2 id="catch-fish-name">Ikan Koi</h2>
+    <h2 id="catch-fish-name">Koi Fish</h2>
     <p id="catch-fish-rarity">🐟 Common</p>
     <p id="catch-fish-coins">+10 coins</p>
-    <button class="close-btn" id="catch-save-btn">🎣 Simpan ke Keranjang</button>
+    <button class="close-btn" id="catch-save-btn">🎣 Save to Basket</button>
   </div>
 </div>
 
@@ -340,12 +340,12 @@ const CFG = {
   greenBase: 0.253, // +15% longer than the old 0.22 (Dell tried it — too hard, "tambahkan sedikit aja panjangnya")
   greenPerRod: 0.08,
   fish: [
-    { name: 'Ikan Koi',    icon: '🎏', weightDay: 30, weightNight: 18, coins: 10,  color: 0xff8c42, size: 0.55, rare: false },
-    { name: 'Ikan Mas',    icon: '🐠', weightDay: 25, weightNight: 18, coins: 12,  color: 0xffd94a, size: 0.5,  rare: false },
-    { name: 'Lele',        icon: '🦈', weightDay: 20, weightNight: 16, coins: 15,  color: 0x8a7f8d, size: 0.65, rare: false },
-    { name: 'Gurame',      icon: '🐡', weightDay: 15, weightNight: 14, coins: 25,  color: 0x7fb069, size: 0.7,  rare: false },
-    { name: 'Ikan Cupang', icon: '🎏', weightDay: 10, weightNight: 12, coins: 40,  color: 0xff5a7a, size: 0.42, rare: true },
-    { name: 'Ikan Nila',   icon: '🐟', weightDay: 12, weightNight: 12, coins: 35,  color: 0x8fb8a8, size: 0.6,  rare: false },
+    { name: 'Koi Fish',    icon: '🎏', weightDay: 30, weightNight: 18, coins: 10,  color: 0xff8c42, size: 0.55, rare: false },
+    { name: 'Goldfish',    icon: '🐠', weightDay: 25, weightNight: 18, coins: 12,  color: 0xffd94a, size: 0.5,  rare: false },
+    { name: 'Catfish',        icon: '🦈', weightDay: 20, weightNight: 16, coins: 15,  color: 0x8a7f8d, size: 0.65, rare: false },
+    { name: 'Gourami',      icon: '🐡', weightDay: 15, weightNight: 14, coins: 25,  color: 0x7fb069, size: 0.7,  rare: false },
+    { name: 'Betta Fish', icon: '🎏', weightDay: 10, weightNight: 12, coins: 40,  color: 0xff5a7a, size: 0.42, rare: true },
+    { name: 'Tilapia',   icon: '🐟', weightDay: 12, weightNight: 12, coins: 35,  color: 0x8fb8a8, size: 0.6,  rare: false },
     // legendary bite chance is 10% at night (weight 10 of 100 total, no
     // bait) — Dell: "kemungkinan dapatnya hanya 10%". Golden Bait doubles
     // rare + legendary weights, so with bait it bites more often.
@@ -353,14 +353,14 @@ const CFG = {
     // night), and pickFish() always uses weightDay — so a day weight of 0
     // would make the legendary UNREACHABLE. Day weight 5 of 117 (~4%) keeps
     // it rare but catchable in daylight.
-    { name: 'Ikan Cahaya', icon: '✨', weightDay: 5,  weightNight: 10, coins: 500, color: 0xffe95e, size: 0.9,  rare: true, legendary: true }
+    { name: 'Light Fish', icon: '✨', weightDay: 5,  weightNight: 10, coins: 500, color: 0xffe95e, size: 0.9,  rare: true, legendary: true }
   ],
   shop: [
     { id: 'rod2',  name: 'Strong Rod',  icon: '🎣', cost: 60,  desc: 'Sturdier rod — reel green zone +8% taller.' },
     { id: 'rod3',  name: 'Master Rod',  icon: '🏆', cost: 150, desc: 'Master craft — reel green zone +8% more. Needs Strong Rod.', needs: 'rod2' },
     { id: 'bait',  name: 'Golden Bait', icon: '✨', cost: 80,  desc: 'Shiny bait — rare & legendary fish bite twice as often.' },
     { id: 'spot2', name: 'West Rock Spot', icon: '🪨', cost: 120, desc: 'Unlock a second fishing spot on the west rocks — catches pay 1.5x coins.' },
-    { id: 'speedup', name: 'Percepat Pembangunan', icon: '⚡', cost: 0, desc: 'Selesaikan bangunan yang sedang dibangun sekarang juga — 10 🪙 per jam sisa. Koin didapat dari mancing.' }
+    { id: 'speedup', name: 'Speed Up Construction', icon: '⚡', cost: 0, desc: 'Finish the building under construction right now — 10 🪙 per hour left. Earn coins by fishing.' }
   ]
 };
 
@@ -812,13 +812,13 @@ const BOY_CITY_SAVE_KEY = 'boyCitySave_v1';
 // The 7 plots, on the same slots the old city used (this location IS
 // Boy's city construction site — the land is unchanged).
 const BOY_CITY_PLOTS = [
-  { slot: 'building_4_4', type: 'townhall', name: 'Balai Kota' },
-  { slot: 'building_4_5', type: 'house', name: 'Rumah' },
-  { slot: 'building_5_4', type: 'farm', name: 'Ladang' },
-  { slot: 'building_5_5', type: 'storage', name: 'Gudang' },
-  { slot: 'building_4_3', type: 'workshop', name: 'Bengkel' },
-  { slot: 'building_3_4', type: 'lumbermill', name: 'Penggergajian' },
-  { slot: 'building_3_5', type: 'quarry', name: 'Tambang Batu' },
+  { slot: 'building_4_4', type: 'townhall', name: 'Town Hall' },
+  { slot: 'building_4_5', type: 'house', name: 'House' },
+  { slot: 'building_5_4', type: 'farm', name: 'Farm' },
+  { slot: 'building_5_5', type: 'storage', name: 'Warehouse' },
+  { slot: 'building_4_3', type: 'workshop', name: 'Workshop' },
+  { slot: 'building_3_4', type: 'lumbermill', name: 'Lumber Mill' },
+  { slot: 'building_3_5', type: 'quarry', name: 'Stone Quarry' },
 ];
 // Save: { levels: { townhall: 0..2, ... } } — 0 = empty plot. Coins are
 // session-only (no login), so only the building levels persist.
@@ -1206,7 +1206,7 @@ function boyCityFormatRemaining(ms) {
   const m = Math.max(0, Math.ceil(ms / 60000));
   const h = Math.floor(m / 60);
   if (h <= 0) return m + 'm';
-  return h + 'j ' + (m % 60) + 'm';
+  return h + 'h ' + (m % 60) + 'm';
 }
 // Speed-up cost for one plot: 10 coins per hour that is left (rounded up).
 function boyCitySpeedupCost(entry) {
@@ -1286,7 +1286,7 @@ function boyCityCompleteConstruction(entry, silent) {
   delete boyCitySave.constructing[entry.plot.type];
   boyCityPersist();
   boyCityRebuildPlot(entry); boyCityRefreshPanel();
-  if (!silent) toast(entry.plot.name + ' selesai! 🎉');
+  if (!silent) toast(entry.plot.name + ' finished! 🎉');
 }
 // Called once a second from the game loop: finish any construction whose
 // time is up, even when Boy is far away from that plot.
@@ -1300,20 +1300,20 @@ function boyCityCheckConstruction() {
 function boyCitySpeedUp(entry) {
   if (!entry.constructing) return;
   const cost = boyCitySpeedupCost(entry);
-  if (S.coins < cost) { boyCityPanelMsg('Koin tidak cukup — butuh ' + cost + ' 🪙 (mancing dulu!)'); toast('Not enough coins yet!'); return; }
+  if (S.coins < cost) { boyCityPanelMsg('Not enough coins — need ' + cost + ' 🪙 (go fishing first!)'); toast('Not enough coins yet!'); return; }
   S.coins -= cost;
   boyCityCompleteConstruction(entry);
   updateHUD();
 }
 function boyCityBuild(entry) {
   if (entry.level !== 0 || entry.constructing) return;
-  if (S.coins < BOY_CITY_BUILD_COST) { boyCityPanelMsg('Koin tidak cukup — butuh ' + BOY_CITY_BUILD_COST + ' 🪙'); return; }
+  if (S.coins < BOY_CITY_BUILD_COST) { boyCityPanelMsg('Not enough coins — need ' + BOY_CITY_BUILD_COST + ' 🪙'); return; }
   S.coins -= BOY_CITY_BUILD_COST;
   boyCityStartConstruction(entry, 1);
 }
 function boyCityUpgrade(entry) {
   if (entry.level !== 1 || entry.constructing) return;
-  if (S.coins < BOY_CITY_UPGRADE_COST) { boyCityPanelMsg('Koin tidak cukup — butuh ' + BOY_CITY_UPGRADE_COST + ' 🪙'); return; }
+  if (S.coins < BOY_CITY_UPGRADE_COST) { boyCityPanelMsg('Not enough coins — need ' + BOY_CITY_UPGRADE_COST + ' 🪙'); return; }
   S.coins -= BOY_CITY_UPGRADE_COST;
   boyCityStartConstruction(entry, 2);
 }
@@ -1341,7 +1341,7 @@ function boyCityPanelMsg(t) { if (boyCityPanelMsgEl) boyCityPanelMsgEl.textConte
 function boyCityRefreshPanel() {
   if (!boyCityPanel || !boyCityNear) return;
   const e = boyCityNear, lv = e.level;
-  boyCityPanelTitle.textContent = '🏙️ ' + e.plot.name + (lv > 0 ? ' — Lv' + lv : ' — Plot Kosong');
+  boyCityPanelTitle.textContent = '🏙️ ' + e.plot.name + (lv > 0 ? ' — Lv' + lv : ' — Empty Plot');
   boyCityPanelMsg('');
   const btn = boyCityPanelBtn;
   btn.onclick = null;
@@ -1351,21 +1351,21 @@ function boyCityRefreshPanel() {
     if (left <= 0) { boyCityCompleteConstruction(e); return; }
     const cost = boyCitySpeedupCost(e);
     boyCityPanelTitle.textContent = '🚧 ' + e.plot.name + ' — sedang dibangun';
-    boyCityPanelMsg('Selesai dalam ' + boyCityFormatRemaining(left) + ' (ke Lv' + e.constructing.target + ')');
+    boyCityPanelMsg('Done in ' + boyCityFormatRemaining(left) + ' (to Lv' + e.constructing.target + ')');
     btn.style.display = ''; btn.disabled = S.coins < cost; btn.style.background = '#f39c12';
-    btn.textContent = '⚡ Percepat (' + cost + ' coin)';
+    btn.textContent = '⚡ Speed Up (' + cost + ' coins)';
     btn.onclick = () => boyCitySpeedUp(e);
   } else if (lv === 0) {
     btn.style.display = ''; btn.disabled = false; btn.style.background = '#27ae60';
-    btn.textContent = '🏗️ Bangun (' + BOY_CITY_BUILD_COST + ' 🪙) — ' + BOY_CITY_BUILD_HOURS + ' jam';
+    btn.textContent = '🏗️ Build (' + BOY_CITY_BUILD_COST + ' 🪙) — ' + BOY_CITY_BUILD_HOURS + ' hours';
     btn.onclick = () => boyCityBuild(e);
   } else if (lv === 1) {
     btn.style.display = ''; btn.disabled = false; btn.style.background = '#2980b9';
-    btn.textContent = '⬆️ Upgrade ke Lv2 (' + BOY_CITY_UPGRADE_COST + ' 🪙) — ' + BOY_CITY_UPGRADE_HOURS + ' jam';
+    btn.textContent = '⬆️ Upgrade to Lv2 (' + BOY_CITY_UPGRADE_COST + ' 🪙) — ' + BOY_CITY_UPGRADE_HOURS + ' hours';
     btn.onclick = () => boyCityUpgrade(e);
   } else {
     btn.style.display = ''; btn.disabled = true; btn.style.background = '#555';
-    btn.textContent = 'Lv2 (MAX — sementara)';
+    btn.textContent = 'Lv2 (MAX — for now)';
   }
 }
 // Called every frame from animate(): show the panel for the nearest plot
@@ -1831,8 +1831,8 @@ function updateLoadUI() {
   const fill = $('load-fill'), txt = $('load-text'), btn = $('start-btn');
   if (fill) fill.style.width = pct + '%';
   const err = glbError || catError || carError;
-  if (err) { if (txt) txt.textContent = 'Gagal memuat — periksa koneksi lalu refresh halaman'; return; }
-  if (txt) txt.textContent = (glbLoaded && catLoaded && carLoaded) ? 'Siap! 🎣' : 'Mengunduh Boy, Annisa & Mobil… ' + pct + '%';
+  if (err) { if (txt) txt.textContent = 'Failed to load — check your connection, then refresh the page'; return; }
+  if (txt) txt.textContent = (glbLoaded && catLoaded && carLoaded) ? 'Ready! 🎣' : 'Downloading Boy, Annisa & Car… ' + pct + '%';
   if (glbLoaded && catLoaded && carLoaded && btn) { btn.disabled = false; btn.innerHTML = '▶ &nbsp;START FISHING'; }
 }
 
@@ -2978,8 +2978,8 @@ function nearBoat() {
 }
 function boardBoat() {
   if (S.onBoat || !S.started || S.paused) return;
-  if (S.fishState !== 'idle') { toast('Tarik dulu ikannya sebelum naik perahu! 🎣'); return; }
-  if (!nearBoat()) { toast('Jalan ke perahu di ujung dermaga dulu! ⛵'); return; }
+  if (S.fishState !== 'idle') { toast('Reel in the fish before boarding the boat! 🎣'); return; }
+  if (!nearBoat()) { toast('Walk to the boat at the end of the pier first! ⛵'); return; }
   S.onBoat = true;
   boat.speed = 0; boat.turn = 0;
   // Boy stands on the bow deck (2.1 m forward of the boat centre — clear
@@ -2987,14 +2987,14 @@ function boardBoat() {
   S.pos.set(boat.x + Math.sin(boat.heading) * 2.1, boatDeckY(), boat.z + Math.cos(boat.heading) * 2.1);
   S.heading = boat.heading;
   if (fisherman) { fisherman.position.copy(S.pos); fisherman.rotation.y = boat.heading; playAnim('idle'); }
-  toast('Naik perahu! ⛵ W gas, S rem/mundur, A/D belok — E turun di dermaga');
+  toast('On the boat! ⛵ W throttle, S brake/reverse, A/D steer — E get off at the pier');
   say('Ayo, Annisa! Kita ke tengah laut!', 'fisherman');
 }
 function disembarkBoat() {
   if (!S.onBoat) return;
-  if (S.fishState !== 'idle') { toast('Tarik dulu ikannya / putuskan tali pancing sebelum turun! 🎣'); return; }
+  if (S.fishState !== 'idle') { toast('Reel in the fish / cut the line before getting off! 🎣'); return; }
   if (Math.hypot(boat.x - boat.homeX, boat.z - boat.homeZ) > 10) {
-    toast('Terlalu jauh dari dermaga — belayar balik ke dermaga dulu! ⛵');
+    toast('Too far from the pier — sail back to the pier first! ⛵');
     return;
   }
   S.onBoat = false;
@@ -3005,7 +3005,7 @@ function disembarkBoat() {
   S.pos.set(dx, PIER.deckY, dz);
   S.heading = 0;
   if (fisherman) { fisherman.position.copy(S.pos); fisherman.rotation.y = 0; playAnim('idle'); }
-  toast('Turun dari perahu. ⛵');
+  toast('Off the boat. ⛵');
 }
 // ---- Rideable car (Dell, 2026-12-05) ----
 function carCanGo(x, z) {
@@ -3033,9 +3033,9 @@ function carBedY() {
 }
 function boardCar() {
   if (S.onCar || !S.started || S.paused) return;
-  if (S.fishState !== 'idle') { toast('Tarik dulu ikannya sebelum naik mobil! 🎣'); return; }
-  if (!nearCar()) { toast('Jalan ke mobil di pantai dulu! 🚗'); return; }
-  if (!carGLB) { toast('Mobil masih dimuat, tunggu sebentar 🚗'); return; }
+  if (S.fishState !== 'idle') { toast('Reel in the fish before getting in the car! 🎣'); return; }
+  if (!nearCar()) { toast('Walk to the car on the beach first! 🚗'); return; }
+  if (!carGLB) { toast('The car is still loading, wait a moment 🚗'); return; }
   S.onCar = true;
   car.speed = 0; car.turn = 0;
   // Boy stands in the truck bed (1.15 m behind the centre — the rear of
@@ -3044,12 +3044,12 @@ function boardCar() {
   S.pos.set(car.x - fx * 1.15, carBedY(), car.z - fz * 1.15);
   S.heading = car.heading;
   if (fisherman) { fisherman.position.copy(S.pos); fisherman.rotation.y = car.heading; playAnim('idle'); }
-  toast('Naik mobil! 🚗 W gas, S rem/mundur, A/D belok — E turun di mana aja');
+  toast('In the car! 🚗 W throttle, S brake/reverse, A/D steer — E get off anywhere');
   say('Ayo, Annisa! Kita ke kota!', 'fisherman');
 }
 function disembarkCar() {
   if (!S.onCar) return;
-  if (S.fishState !== 'idle') { toast('Tarik dulu ikannya sebelum turun! 🎣'); return; }
+  if (S.fishState !== 'idle') { toast('Reel in the fish before getting off! 🎣'); return; }
   S.onCar = false;
   car.speed = 0; car.turn = 0;
   // step off to the right of the car, on the ground — 3.2 m out, clear
@@ -3060,7 +3060,7 @@ function disembarkCar() {
   S.pos.set(dx, groundY(dx, dz), dz);
   S.heading = car.heading;
   if (fisherman) { fisherman.position.copy(S.pos); fisherman.rotation.y = car.heading; playAnim('idle'); }
-  toast('Turun dari mobil. 🚗');
+  toast('Out of the car. 🚗');
 }
 function updateMovement(dt) {
   // --- camera dodge (computed FIRST: movement shares the effective yaw) ---
@@ -3136,7 +3136,7 @@ function updateMovement(dt) {
       if (S.fishState === 'idle') { fisherman.rotation.y = boat.heading; playAnim('idle'); }
     }
     boatSpot.pos.set(boat.x, boatDeckY(), boat.z);
-    if (S.fishState === 'idle') $('hint').textContent = '⛵ W gas · S rem/mundur · A/D belok — E turun di dermaga';
+    if (S.fishState === 'idle') $('hint').textContent = '⛵ W throttle · S brake/reverse · A/D steer — E get off at the pier';
   } else if (S.onCar) {
     // --- driving the car (Dell 2026-12-05): car-style, W = throttle,
     // S = brake/reverse, A/D = steer. The car only moves while the line
@@ -3161,7 +3161,7 @@ function updateMovement(dt) {
       fisherman.position.copy(S.pos);
       if (S.fishState === 'idle') { fisherman.rotation.y = car.heading; playAnim('idle'); }
     }
-    if (S.fishState === 'idle') $('hint').textContent = '🚗 W gas · S rem/mundur · A/D belok — E turun di mana aja';
+    if (S.fishState === 'idle') $('hint').textContent = '🚗 W throttle · S brake/reverse · A/D steer — E get off anywhere';
   } else if (S.moving && S.fishState === 'idle') {
     const speed = (S.running ? CFG.runSpeed : CFG.walkSpeed) * dt;
     const ox = S.pos.x, oz = S.pos.z;
@@ -3262,24 +3262,24 @@ function banner(title, sub, ms) {
    ================================================================ */
 const LINES = {
   greeting: [
-    'Halo! Aku Pak Tua Pancing. Ayo mancing — ikan-ikan lagi lapar sore ini!',
-    'Selamat datang di Boy & Annisa! Tongkat sudah siap, kucingku juga!'
+    'Hello! I am Old Man Fisher. Let us fish — the fish are hungry this afternoon!',
+    'Welcome to Boy & Annisa! The rod is ready, and so is my cat!'
   ],
   idle: [
-    'Ikan-ikan lagi lapar sore ini… coba lempar ke tengah!',
-    'Sabar ya… pemancing hebat itu sabar. Tapi jangan kelamaan!',
-    'Kucingku dari tadi nungguin ikan. Dia lebih sabar dari aku, ha!',
-    'Katanya, ikan besar suka muncul pas matahari terbenam…'
+    'The fish are hungry this afternoon… try casting to the middle!',
+    'Patience… a great angler is patient. But do not take too long!',
+    'My cat has been waiting for a fish all this time. She is more patient than me, ha!',
+    'They say big fish love to appear at sunset…'
   ],
-  cast: ['Hup! Lemparan bagus!', 'Terbang yang jauh, umpan! 🎣', 'Nih, lemparan andalanku!'],
-  waiting: ['Sabar… sabar… ikan pasti gigit…', 'Shhh… jangan berisik, ikannya malu-malu.'],
-  bite: ['Gigit! Tarik sekarang!!', 'Itu dia! Cepat, tarik!'],
-  catch: ['Dapat! {fish}! Lumayan!', 'Hah! {fish} masuk keranjang!', '{fish}! Hari ini kita makan enak!'],
-  miss: ['Aduh, lepas! Coba lagi!', 'Yah… ikannya lebih pintar dari aku.'],
-  legendary: ['ITU DIA! IKAN CAHAYA! Tarik pelan-pelan… jangan sampai lepas!'],
-  night: ['Malam datang… Ikan Cahaya suka muncul pas gelap gini.'],
-  shop: ['Mantap! Alat baru, tangkapan makin besar!', 'Wah, belanja bagus! Ikan-ikan hati-hati ya!'],
-  cat: ['Meong! 🐱', 'Mrrp~', 'Meong meong! (katanya: ikan, ikan, ikan!)']
+  cast: ['Hup! A good cast!', 'Fly far, bait! 🎣', 'Here is my signature cast!'],
+  waiting: ['Patience… patience… the fish will bite…', 'Shhh… do not make noise, the fish are shy.'],
+  bite: ['Bite! Pull now!!', 'There it is! Quick, pull!'],
+  catch: ['Caught! {fish}! Not bad!', 'Ha! {fish} in the basket!', '{fish}! Today we eat well!'],
+  miss: ['Ouch, it got away! Try again!', 'Well… the fish is smarter than me.'],
+  legendary: ['THERE IT IS! THE LIGHT FISH! Pull slowly… do not let it get away!'],
+  night: ['Night is coming… the Light Fish loves to appear when it is dark like this.'],
+  shop: ['Great! New gear, bigger catches!', 'Wow, good shopping! Fish, watch out!'],
+  cat: ['Meow! 🐱', 'Mrrp~', 'Meow meow! (she says: fish, fish, fish!)']
 };
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 let sayQueue = [], saying = false, sayHideAt = 0, talkUntil = 0;
@@ -3301,8 +3301,8 @@ function nextSay() {
   sayAnchor = item.who;
   const isCat = item.who === 'cat';
   $('speech-name').innerHTML = isCat
-    ? '🐱 Kucing Putih <span id="speech-mouth"></span>'
-    : '🎣 Pak Tua Pancing <span id="speech-mouth"></span>';
+    ? '🐱 White Cat <span id="speech-mouth"></span>'
+    : '🎣 Old Man Fisher <span id="speech-mouth"></span>';
   $('speech-text').textContent = item.text;
   bubble.classList.toggle('cat', isCat);
   bubble.classList.remove('hidden');
@@ -3478,7 +3478,7 @@ function saveCatch() {
     try { localStorage.setItem('pulau-legendary', '1'); } catch (e) {}
     sfx.legendary();
     say('AKU DAPAT IKAN CAHAYA! Legenda Boy & Annisa akhirnya ketangkap!!');
-    $('legendary-text').textContent = 'You caught the Ikan Cahaya — the glowing legend of Boy & Annisa! +500 coins!';
+    $('legendary-text').textContent = 'You caught the Light Fish — the glowing legend of Boy & Annisa! +500 coins!';
     $('legendary').classList.remove('hidden');
     banner('✨ LEGENDARY CAUGHT! ✨', f.name + ' — +' + coins + ' coins', 5000);
   } else {
@@ -3503,10 +3503,10 @@ function updateHUD() {
     if (item.id === 'speedup') {
       // dynamic price: 10 coins per hour left on the longest construction
       const target = (typeof boyCityLongestConstruction === 'function') ? boyCityLongestConstruction() : null;
-      if (!target) { b.textContent = 'Tidak ada yang dibangun'; b.disabled = true; b.classList.remove('owned'); }
+      if (!target) { b.textContent = 'Nothing under construction'; b.disabled = true; b.classList.remove('owned'); }
       else {
         const cost = boyCitySpeedupCost(target);
-        b.textContent = 'Percepat · ' + cost + ' coin (' + target.plot.name + ')';
+        b.textContent = 'Speed Up · ' + cost + ' coins (' + target.plot.name + ')';
         b.disabled = S.coins < cost; b.classList.remove('owned');
       }
       return;
@@ -3623,7 +3623,7 @@ function updateSky(dt) {
     S.legendarySpawned = true;
     legendFish.visible = true;
     say(pick(LINES.legendary));
-    banner('✨ The legendary glowing fish is near…', 'Fish at night for a chance at the Ikan Cahaya!', 4500);
+    banner('✨ The legendary glowing fish is near…', 'Fish at night for a chance at the Light Fish!', 4500);
     tone(660, 0.4, 'sine', 0.12, 990);
   }
   if (!night) { S.legendarySpawned = false; legendFish.visible = false; }
@@ -3650,14 +3650,14 @@ function renderShop() {
 function buyItem(item) {
   if (item.id === 'speedup') {
     const target = boyCityLongestConstruction();
-    if (!target) { toast('Tidak ada bangunan yang sedang dibangun'); return; }
+    if (!target) { toast('No building under construction'); return; }
     const cost = boyCitySpeedupCost(target);
     if (S.coins < cost) { toast('Not enough coins yet!'); return; }
     S.coins -= cost;
     boyCityCompleteConstruction(target);
     sfx.coin(); updateHUD();
     say(pick(LINES.shop));
-    toast('Pembangunan dipercepat! ⚡');
+    toast('Construction sped up! ⚡');
     return;
   }
   if (S.coins < item.cost) { toast('Not enough coins yet!'); return; }
@@ -4228,7 +4228,7 @@ function animate() {
     $('cast-prompt').classList.toggle('hidden', !inZone);
     if (S.fishState === 'idle' && !S.currentSpot) {
       if (!S.onBoat && nearBoat()) $('hint').textContent = '⛵ Press E to board the boat — sail out to sea and fish!';
-      else if (!S.onCar && nearCar()) $('hint').textContent = carGLB ? '🚗 Press E to drive the car — city to sea!' : '🚗 Mobil sedang dimuat, tunggu sebentar…';
+      else if (!S.onCar && nearCar()) $('hint').textContent = carGLB ? '🚗 Press E to drive the car — city to sea!' : '🚗 The car is still loading, wait a moment…';
       else {
       let best = null, bestD = Infinity;
       for (const sp of SPOTS) {
@@ -4356,14 +4356,14 @@ async function autotest() {
     // say the line and poll until it actually appears (a fixed 8 s window
     // raced the queue and flaked once).
     for (let i = 0; i < 30 && window.__PULAU__.sayState().visible; i++) await sleep(400);
-    window.__PULAU__.say('Halo! Aku Pak Tua Pancing. Ayo mancing!');
+    window.__PULAU__.say('Hello! I am Old Man Fisher. Let us fish!');
     let st0 = null;
     for (let i = 0; i < 40; i++) {
       await sleep(400);
       st0 = window.__PULAU__.sayState();
-      if (st0.visible && st0.talking && st0.text.indexOf('Pak Tua Pancing') >= 0) break;
+      if (st0.visible && st0.talking && st0.text.indexOf('Old Man Fisher') >= 0) break;
     }
-    ok('dialogue fisherman bubble shows', st0.visible && st0.talking && st0.text.indexOf('Pak Tua Pancing') >= 0, JSON.stringify(st0));
+    ok('dialogue fisherman bubble shows', st0.visible && st0.talking && st0.text.indexOf('Old Man Fisher') >= 0, JSON.stringify(st0));
     for (let i = 0; i < 30 && window.__PULAU__.sayState().visible; i++) await sleep(400);
     window.__PULAU__.say('Test line from the cat', 'cat');
     // the cat line is queued behind the fisherman line — poll until it is

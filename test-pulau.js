@@ -129,7 +129,7 @@ check('mouth cue in bubble', html.includes('speech-mouth') && html.includes('mou
 // build only changed the <title> tag. Every visible string must say
 // coastal land now; "terapung" must not appear anywhere at all.
 check('title tag is FISHING SURVIVAL, not Tropical Island', html.includes('<title>FISHING SURVIVAL</title>') && !html.includes('Tropical Island'));
-check('subtitle is coastal land wording (daratan pesisir)', html.includes('Memancing santai di daratan pesisir'));
+check('subtitle is coastal land wording', html.includes('Relaxing fishing on the coast'));
 check('no "tropical island" in visible text', !/tropical island/i.test(html));
 check('description does not say "the island is yours"', !html.includes('the island is yours'));
 // ---- live-site bug fixes (2026-12-05, real-Chrome play-test) ----
@@ -201,7 +201,7 @@ check('boat: board/disembark on E key + touch BOAT button',
   html.includes("id=\"touch-boat\"") && html.includes("$('touch-boat').addEventListener('touchstart'"));
 check('boat: board only near the boat and only with the line in (idle)',
   html.includes('function nearBoat()') && html.includes('Math.hypot(S.pos.x - boat.x, S.pos.z - boat.z) < 9') &&
-  html.includes("if (S.fishState !== 'idle') { toast('Tarik dulu ikannya sebelum naik perahu!"));
+  html.includes("if (S.fishState !== 'idle') { toast('Reel in the fish before boarding the boat!"));
 check('boat: car-style sailing (W throttle, S reverse, A/D steer, heading -= ix*turn)',
   html.includes('const throttle = canSail ? iz : 0') && html.includes('const steer = canSail ? ix : 0') &&
   html.includes('boat.heading -= steer * CFG.boatTurnRate * dt') &&
@@ -217,7 +217,7 @@ check('boat: the boat itself is the fishing spot at sea (fish anywhere)',
   html.includes("const boatSpot = { id: 'boat'") && html.includes('if (S.onBoat) S.currentSpot = boatSpot;'));
 check('boat: get off only at the mooring (sail back to the pier first)',
   html.includes('Math.hypot(boat.x - boat.homeX, boat.z - boat.homeZ) > 10') &&
-  html.includes("toast('Terlalu jauh dari dermaga"));
+  html.includes("toast('Too far from the pier"));
 check('boat: Annisa rides on the deck with Boy (cat onBoat branch)',
   html.includes('if (S.onBoat) {') && html.includes('catGroup.position.set(boat.x + fx * 2.2 + rx * 0.55'));
 check('boat: idle pose applies while sailing (he stands, the boat moves — never T-pose)',
@@ -248,7 +248,7 @@ check('car: Meshy pickup GLB is IN the loading menu (Dell 2026-12-05: "kamu lupa
   html.includes('const loadFrac = { boy: 0, cat: 0, car: 0 };') &&
   html.includes('let carLoaded = false, carError = null;') &&
   html.includes("const pct = Math.round(((loadFrac.boy + loadFrac.cat + loadFrac.car) / 3) * 100);") &&
-  html.includes("'Mengunduh Boy, Annisa & Mobil… ' + pct + '%'") &&
+  html.includes("'Downloading Boy, Annisa & Car… ' + pct + '%'") &&
   html.includes('if (glbLoaded && catLoaded && carLoaded && btn)') &&
   html.includes('carLoaded = true; loadFrac.car = 1; updateLoadUI();') &&
   html.includes("loadFrac.car = e.loaded / e.total; updateLoadUI();") &&
@@ -257,8 +257,8 @@ check('car starts downloading at once with the characters (not after they finish
   html.includes('loadCar(); loadLegendaryFish();') &&
   !html.includes("btn.innerHTML = '▶ &nbsp;START FISHING'; loadLegendaryFish(); loadCar();"));
 check('car hint + boarding refuse a ghost car (only promise/board when the GLB has loaded)',
-  html.includes("if (!carGLB) { toast('Mobil masih dimuat, tunggu sebentar 🚗'); return; }") &&
-  html.includes("else if (!S.onCar && nearCar()) $('hint').textContent = carGLB ? '🚗 Press E to drive the car — city to sea!' : '🚗 Mobil sedang dimuat, tunggu sebentar…';"));
+  html.includes("if (!carGLB) { toast('The car is still loading, wait a moment 🚗'); return; }") &&
+  html.includes("else if (!S.onCar && nearCar()) $('hint').textContent = carGLB ? '🚗 Press E to drive the car — city to sea!' : '🚗 The car is still loading, wait a moment…';"));
 check('car: parked on the beach near the pier, facing the city (x 10, z 925, heading PI)',
   html.includes('x: 10, z: 925, heading: Math.PI') && html.includes('homeX: 10, homeZ: 925'));
 check('car: scaled to a real pickup (~4.4 m) and centred on its group',
@@ -271,7 +271,7 @@ check('car: board/disembark on E key + touch CAR button',
   html.includes("id=\"touch-car\"") && html.includes("$('touch-car').addEventListener('touchstart'"));
 check('car: board only near the car and only with the line in (idle)',
   html.includes('function nearCar()') && html.includes('Math.hypot(S.pos.x - car.x, S.pos.z - car.z) < 6') &&
-  html.includes("if (S.fishState !== 'idle') { toast('Tarik dulu ikannya sebelum naik mobil!"));
+  html.includes("if (S.fishState !== 'idle') { toast('Reel in the fish before getting in the car!"));
 check('car: car-style driving (W throttle, S reverse, A/D steer, heading -= ix*turn)',
   html.includes("const canDrive = S.fishState === 'idle'") && html.includes('const throttle = canDrive ? iz : 0') &&
   html.includes('const steer = canDrive ? ix : 0') &&
@@ -875,7 +875,7 @@ check('catch showcase markup present (3D canvas, name, rarity, coins, save butto
   html.includes('id="catch-show"') && html.includes('id="catch-fish-canvas"') &&
   html.includes('id="catch-fish-name"') && html.includes('id="catch-fish-rarity"') &&
   html.includes('id="catch-fish-coins"') && html.includes('id="catch-save-btn"') &&
-  html.includes('Simpan ke Keranjang'));
+  html.includes('Save to Basket'));
 check('showcase is an overlay panel (same style as shop/legendary)',
   html.includes('id="catch-show" class="overlay hidden"') && html.includes('id="catch-panel"'));
 check('showcase fish is procedural 3D (ellipsoid body + tail fin + dorsal fin + eyes, coloured by species)',
@@ -902,7 +902,7 @@ check('Meshy fish loads in the background (never blocks the loading screen) — 
   !html.includes('fishLoaded') &&
   !html.includes("btn.innerHTML = '▶ &nbsp;START FISHING'; loadLegendaryFish(); loadCar();"));
 check('loading screen can never freeze from a not-yet-declared flag (Dell 2026-12-05: "kesalahan yang sama", loading stuck at 0%) — ALL loading flags declared together up front, static text matches the live text',
-  html.includes('<div id="load-text">Mengunduh Boy, Annisa &amp; Mobil… 0%</div>') &&
+  html.includes('<div id="load-text">Downloading Boy, Annisa &amp; Car… 0%</div>') &&
   html.includes('let carLoaded = false, carError = null;') &&
   html.includes('let glbLoaded = false, glbError = null;') &&
   (html.match(/let glbLoaded/g) || []).length === 1 &&
@@ -925,10 +925,10 @@ check('asphalt road from the city gate to the ocean (Dell 2026-12-05/06) — a r
   html.includes('boyCityMat(0x333333, 1)') &&
   html.includes('boyCityMat(0xeeeeee, 1)') &&
   html.includes('dashed centre line'));
-check('speed-up cost is written out in full (Dell 2026-12-06: "percepat harusnya ada lengkap 240 coin bukan 240 doang") — the panel and shop buttons say "240 coin", not just the number + an emoji',
-  html.includes("btn.textContent = '⚡ Percepat (' + cost + ' coin)';") &&
-  html.includes("b.textContent = 'Percepat · ' + cost + ' coin (' + target.plot.name + ')';") &&
-  !html.includes("btn.textContent = '⚡ Percepat (' + cost + ' 🪙)';"));
+check('speed-up cost is written out in full (Dell 2026-12-06: "percepat harusnya ada lengkap 240 coin bukan 240 doang") — the panel and shop buttons say "240 coins", not just the number + an emoji',
+  html.includes("btn.textContent = '⚡ Speed Up (' + cost + ' coins)';") &&
+  html.includes("b.textContent = 'Speed Up · ' + cost + ' coins (' + target.plot.name + ')';") &&
+  !html.includes("btn.textContent = '⚡ Speed Up (' + cost + ' 🪙)';"));
 check('a hammer floats above a building under construction (Dell 2026-12-06: "saat membangun ada gambar palu di atas bangunannya agar jelas terlihat sedang di bangun") — procedural hammer (handle + head) on the scaffold, bobbing + turning every frame',
   html.includes('function boyCityScaffoldModel(target)') &&
   html.includes('g.userData.hammer = hammer;') &&
@@ -951,8 +951,8 @@ check('construction cooldown (Dell 2026-12-05: build 12 h, upgrade Lv1->Lv2 24 h
   html.includes("boyCityStartConstruction(entry, 1);") &&
   html.includes("boyCityStartConstruction(entry, 2);") &&
   html.includes("if (e.constructing) {") &&
-  html.includes("btn.textContent = '⚡ Percepat (' + cost + ' coin)';") &&
-  html.includes("{ id: 'speedup', name: 'Percepat Pembangunan', icon: '⚡', cost: 0,") &&
+  html.includes("btn.textContent = '⚡ Speed Up (' + cost + ' coins)';") &&
+  html.includes("{ id: 'speedup', name: 'Speed Up Construction', icon: '⚡', cost: 0,") &&
   html.includes("if (item.id === 'speedup') {") &&
   html.includes("boyCityCheckConstruction.last = Date.now();"));
 check('Meshy fish is centred + scaled to the same screen size as the procedural fish (Box3, length ~3.6)',
@@ -1063,9 +1063,9 @@ check('boy city: build pays 100 and starts a 12 h construction to Lv1, upgrade p
 check('boy city: panel appears near a plot/building (within 14 m, reachable from outside the fence) with the build/upgrade button for THAT building, hidden otherwise',
   html.includes('function boyCityCreatePanel()') && html.includes("panel.id = 'boy-city-panel';") &&
   html.includes('function boyCityUpdatePanel()') && html.includes('let near = null, best = 14;') &&
-  html.includes("btn.textContent = '🏗️ Bangun (' + BOY_CITY_BUILD_COST + ' 🪙) — ' + BOY_CITY_BUILD_HOURS + ' jam';") &&
-  html.includes("btn.textContent = '⬆️ Upgrade ke Lv2 (' + BOY_CITY_UPGRADE_COST + ' 🪙) — ' + BOY_CITY_UPGRADE_HOURS + ' jam';") &&
-  html.includes("btn.textContent = 'Lv2 (MAX — sementara)';"));
+  html.includes("btn.textContent = '🏗️ Build (' + BOY_CITY_BUILD_COST + ' 🪙) — ' + BOY_CITY_BUILD_HOURS + ' hours';") &&
+  html.includes("btn.textContent = '⬆️ Upgrade to Lv2 (' + BOY_CITY_UPGRADE_COST + ' 🪙) — ' + BOY_CITY_UPGRADE_HOURS + ' hours';") &&
+  html.includes("btn.textContent = 'Lv2 (MAX — for now)';"));
 check('boy city: init runs after obstacles exists (no TDZ) and the panel updates every frame in animate()',
   (() => {
     const o = html.indexOf('obstacles.push(carObstacle);');
@@ -1098,6 +1098,15 @@ check('background music while playing (Dell 2026-12-06): gentle looping pentaton
   html.includes('audio(); startMusic(); S.started = true;') &&
   html.includes('if (S.muted) return;') &&
   !/startMusic\(\)[\s\S]{0,200}film-video/.test(html));
+
+
+check('full English (Dell 2026-12-06): no Indonesian visible string remains — the old subtitle, loading text, shop name, building names, speaker names and cat line are all English now',
+  !html.includes('Memancing santai') && !html.includes('Mengunduh Boy') &&
+  !html.includes('Percepat Pembangunan') && !html.includes('Balai Kota') &&
+  !html.includes('Pak Tua Pancing') && !html.includes('Meong!') && !html.includes('Halo! Aku') &&
+  !html.includes('Tarik dulu ikannya') && !html.includes('Jalan ke perahu') &&
+  html.includes('Light Fish') && html.includes('Koi Fish') && html.includes('Save to Basket') &&
+  html.includes('Old Man Fisher') && html.includes('White Cat') && html.includes('Meow!'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
