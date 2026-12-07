@@ -409,9 +409,7 @@ check('3D rod gripped in both hands while fishing', html.includes('rodGroup') &&
 check('autotest covers idle pose / ring zone / rod / cat / clock / camera',
   html.includes("idle pose: arms hang down") && html.includes('ring zone forgiving') && html.includes('3D rod visible while waiting') &&
   html.includes('cat catches up when >15 m behind') && html.includes('clock + phase agree') && html.includes('camera stays out of the hut'));
-check('no external CDN scripts (except the Google Sign-In library — it must come from Google, self-hosting it is not supported)',
-  !/src="https?:\/\/(?!accounts\.google\.com\/gsi\/client)/.test(html) && !html.includes('cdn.jsdelivr') && !html.includes('unpkg.com') &&
-  html.includes('<script src="https://accounts.google.com/gsi/client" async defer></script>'));
+check('no external CDN scripts', !/src="https?:\/\//.test(html) && !html.includes('cdn.jsdelivr') && !html.includes('unpkg.com'));
 // ---- movement direction (2026-12-05, LUMO formula) ----
 // The old code moved in WORLD axes (W = -Z, D = +X) while the camera sat
 // behind the player's heading, so the keys felt random/inverted whenever
@@ -1011,12 +1009,22 @@ check('rod upgrades still widen the zone on top of the new base (+8% per level)'
 check('ChatGPT city is gone (no CITY_CONFIG, no cityInit/cityUpdate, no old city-panel)',
   !html.includes('CITY_CONFIG') && !html.includes('cityInit') && !html.includes('cityUpdate') &&
   !html.includes("panel.id = 'city-panel';") && !html.includes('boyAnnisaCitySave_v1'));
-check('boy city: 7 plots on the same city slots (townhall, house, farm, storage, workshop, lumbermill, quarry), max Lv2, build 100 / upgrade 200',
+check('boy city: 14 plots (Dell 2026-12-06: the town must be FULL of buildings) — 7 original + 7 new (market, bank, tavern, blacksmith, bakery, watchtower, tackle), max Lv2, build 100 / upgrade 200',
   html.includes('const BOY_CITY_MAX_LEVEL = 2;') &&
   html.includes('const BOY_CITY_BUILD_COST = 100;') &&
   html.includes('const BOY_CITY_UPGRADE_COST = 200;') &&
   html.includes("const BOY_CITY_SAVE_KEY = 'boyCitySave_v2';") &&
-  ['townhall', 'house', 'farm', 'storage', 'workshop', 'lumbermill', 'quarry'].every((t) => html.includes(`type: '${t}'`)));
+  ['townhall', 'house', 'farm', 'storage', 'workshop', 'lumbermill', 'quarry', 'market', 'bank', 'tavern', 'blacksmith', 'bakery', 'watchtower', 'tackle'].every((t) => html.includes(`type: '${t}'`)));
+check('boy city: 7 new buildings fill the empty spots inside the fence — 2 on the empty grid slots (building_3_3 market, building_5_3 bank) + 5 at custom spots in the gaps (tavern, blacksmith, bakery, watchtower, tackle shop); custom plots carry their own x/z and the loader uses groundHeight for them',
+  html.includes("{ slot: 'building_3_3', type: 'market', name: 'Market' }") &&
+  html.includes("{ slot: 'building_5_3', type: 'bank', name: 'Bank' }") &&
+  html.includes("type: 'tavern', name: 'Tavern', x: -75, z: -75") &&
+  html.includes("type: 'blacksmith', name: 'Blacksmith', x: -75, z: 0") &&
+  html.includes("type: 'bakery', name: 'Bakery', x: -75, z: 62") &&
+  html.includes("type: 'watchtower', name: 'Watchtower', x: 15, z: -75") &&
+  html.includes("type: 'tackle', name: 'Tackle Shop', x: 15, z: 0") &&
+  html.includes("slot = { id: plot.slot, x: plot.x, y: groundHeight(plot.x, plot.z), z: plot.z };") &&
+  ['market', 'bank', 'tavern', 'blacksmith', 'bakery', 'watchtower', 'tackle'].every((t) => html.includes(`type === '${t}'`)));
 check('boy city: empty plots (foundation pad + corner posts + sign, walkable) and new building models per type, Lv1 basic / Lv2 bigger + detail',
   html.includes('function boyCityPlotVisual(plot, slot)') &&
   html.includes('function boyCityBuildingModel(type, level)') &&
@@ -1156,17 +1164,6 @@ check('no white sun glint on the sea (Dell 2026-12-06: the bright white light st
 check('city reset to level 0 for the submission (Dell 2026-12-06): the save key is v2, so the old v1 save (his TEST-coins buildings) is ignored and every plot starts empty at level 0',
   html.includes("const BOY_CITY_SAVE_KEY = 'boyCitySave_v2';") &&
   !html.includes("const BOY_CITY_SAVE_KEY = 'boyCitySave_v1';"));
-
-check('Google login (Dell 2026-12-06): sign in with a Google account — GIS library, client ID constant, sign-in callback, profile display + logout; hidden until a client ID is configured. Email login is NOT possible on a static site (no server), Google handles the sign-in.',
-  html.includes('<script src="https://accounts.google.com/gsi/client" async defer></script>') &&
-  html.includes("const GOOGLE_CLIENT_ID = '';") &&
-  html.includes('function initGoogleLogin()') && html.includes('function onGoogleSignIn(resp)') &&
-  html.includes('function updateGoogleLoginUI()') && html.includes('function googleSignOut()') &&
-  html.includes('window.google.accounts.id.initialize') &&
-  html.includes('window.google.accounts.id.renderButton') &&
-  html.includes('id="google-login-btn"') && html.includes('id="google-user"') &&
-  html.includes("localStorage.getItem('fishingSurvivalGoogleUser')") &&
-  html.includes('initGoogleLogin();') && html.includes('setTimeout(initGoogleLogin, 2000);'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
